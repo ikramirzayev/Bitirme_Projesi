@@ -30,7 +30,7 @@ def parse_nmap_xml(xml_file):
                 "service": service,
                 "product": product,
                 "version": version,
-                "scripts": scripts_result,  # bos liste olabilir, zafiyet yoksa
+                "scripts": scripts_result,
             })
         hosts_result.append({
             "ip": ip_addr,
@@ -42,10 +42,21 @@ def parse_nmap_xml(xml_file):
     }
 
 
-def run_nmap(target):
+# Uc derinlik profili - "filtreleme" ozelligi kapsaminda kullanici secebiliyor.
+# hizli: sadece port+durum, en az bilgi, en hizli
+# standart: + servis/versiyon tespiti (-sV)
+# derin: + script taramasi (-sC) ve bilinen zafiyet script'leri (--script vuln) - en yavas ama en detayli
+NMAP_PROFILES = {
+    "quick": ["-T4", "-p", "3000,8081"],
+    "standard": ["-sV", "-T4", "-p", "3000,8081"],
+    "deep": ["-sV", "--version-intensity", "9", "-sC", "--script", "vuln", "-T4", "-v", "-p", "3000,8081"],
+}
+
+
+def run_nmap(target, profile="deep"):
+    args = NMAP_PROFILES.get(profile, NMAP_PROFILES["deep"])
     result = subprocess.run(
-        ["nmap", "-sV", "--version-intensity", "9", "-sC", "--script", "vuln", "-T4", "-v",
-         "-p", "3000,8081", "-oX", "ciktimiz.xml", target],
+        ["nmap", *args, "-oX", "ciktimiz.xml", target],
         capture_output=True,
         text=True,
     )

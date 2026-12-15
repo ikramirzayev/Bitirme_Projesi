@@ -22,3 +22,7 @@ Thumbs.db
 
 # --- Logs ---
 *.log
+
+# --- Scan run artifacts (regenerated every scan, not source) ---
+backend/app/scanners/nuclei_output*.jsonl
+backend/ciktimiz.xml

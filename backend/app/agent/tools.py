@@ -5,20 +5,21 @@ TOOLS = [
     {
         "name": "lookup_cve",
         "description": (
-            "NVD (National Vulnerability Database) uzerinden bir CVE ID'sinin "
-            "resmi aciklamasini ve CVSS skorunu getirir. Tarama sonucunda gecen "
-            "veya supheli bir CVE oldugunda, kesin bilgi almak icin kullan."
+            "Fetches the official description and CVSS score of a CVE ID from "
+            "the NVD (National Vulnerability Database). Use it to get "
+            "authoritative information when a CVE appears in the scan results "
+            "or is suspected."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "cve_id": {
                     "type": "string",
-                    "description": "Sorgulanacak CVE kimligi, orn. CVE-2021-44228",
+                    "description": "The CVE ID to look up, e.g. CVE-2021-44228",
                 },
                 "neden": {
                     "type": "string",
-                    "description": "Bu araci su an cagirma gerekcen - kisa, somut bir aciklama",
+                    "description": "Your reason for calling this tool right now - a short, concrete explanation",
                 },
             },
             "required": ["cve_id", "neden"],
@@ -27,27 +28,27 @@ TOOLS = [
     {
         "name": "run_targeted_nuclei_scan",
         "description": (
-            "Belirli bir hedefe, belirli Nuclei etiketleriyle (tags) odaklanmis "
-            "ek bir tarama calistirir. Ilk taramadan gelen bilgiyi yetersiz veya "
-            "belirsiz buldugunda, supheli bir zafiyet turunu (orn. sqli, xss, "
-            "exposed-panels, takeover) daha derinlemesine kontrol etmek icin "
-            "kullan. SADECE izole test ortamindaki (127.0.0.1/localhost) "
-            "hedeflere karsi kullanilabilir."
+            "Runs an additional scan against a specific target, focused with "
+            "specific Nuclei tags. Use it when the data from the initial scan "
+            "is insufficient or unclear and you want to dig deeper into a "
+            "suspected vulnerability class (e.g. sqli, xss, exposed-panels, "
+            "takeover). Can ONLY be used against targets in the isolated test "
+            "environment (127.0.0.1/localhost)."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "target": {
                     "type": "string",
-                    "description": "Taranacak URL, orn. http://127.0.0.1:8081",
+                    "description": "The URL to scan, e.g. http://127.0.0.1:8081",
                 },
                 "tags": {
                     "type": "string",
-                    "description": "Virgulle ayrilmis Nuclei etiketleri, orn. 'sqli,xss'",
+                    "description": "Comma-separated Nuclei tags, e.g. 'sqli,xss'",
                 },
                 "neden": {
                     "type": "string",
-                    "description": "Bu araci su an cagirma gerekcen - kisa, somut bir aciklama",
+                    "description": "Your reason for calling this tool right now - a short, concrete explanation",
                 },
             },
             "required": ["target", "tags", "neden"],
@@ -70,7 +71,7 @@ def execute_tool(name: str, tool_input: dict) -> dict:
         if name == "lookup_cve":
             result = lookup_cve(tool_input["cve_id"])
             if result is None:
-                return {"bulunamadi": True, "cve_id": tool_input["cve_id"]}
+                return {"not_found": True, "cve_id": tool_input["cve_id"]}
             return result
 
         if name == "run_targeted_nuclei_scan":
@@ -81,13 +82,13 @@ def execute_tool(name: str, tool_input: dict) -> dict:
             ):
                 return {
                     "error": (
-                        "Guvenlik: sadece izole test ortamina "
-                        "(127.0.0.1/localhost) karsi ek tarama yapilabilir."
+                        "Security: additional scans can only be run against "
+                        "the isolated test environment (127.0.0.1/localhost)."
                     )
                 }
             return run_nuclei(target, tags=tool_input.get("tags"))
 
-        return {"error": f"Bilinmeyen arac: {name}"}
+        return {"error": f"Unknown tool: {name}"}
 
     except Exception as e:
         return {"error": str(e)}

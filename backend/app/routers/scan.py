@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.scanners.orchestrator import run_full_recon
+from app.scanners.fark_motoru import hesapla_fark
 from app.db.database import SessionLocal, get_db
 from app.db import crud
 
@@ -13,36 +14,35 @@ router = APIRouter()
 
 class ScanRequest(BaseModel):
     target: str
+    settings: dict | None = None
 
 
-# Canli ilerleme (progress/percent) hala bellekte - saniyede bir kac kere
-# okunuyor, DB'ye bu kadar sik yazmak gereksiz yuk olur. Ama tarama BITINCE
-# sonuc artik DB'ye de yaziliyor (bkz. _run_scan_job), boylece backend
-# yeniden baslasa bile gecmis taramalar kaybolmuyor.
 scan_jobs = {}
 scan_jobs_lock = threading.Lock()
 
 MODULES = ["nmap", "nuclei_juice", "nuclei_dvwa", "subdomains", "tech_juice", "tech_dvwa"]
 
 
-def _run_scan_job(job_id, target):
+def _run_scan_job(job_id, target, settings=None):
     """Bu fonksiyon AYRI BIR THREAD icinde calisir, HTTP istegini bloklamaz."""
 
     def on_module_done(module_name):
         with scan_jobs_lock:
             scan_jobs[job_id]["progress"][module_name] = "done"
 
-    result = run_full_recon(target, on_module_done=on_module_done)
+    result = run_full_recon(target, on_module_done=on_module_done, settings=settings)
 
-    with scan_jobs_lock:
-        scan_jobs[job_id]["status"] = "finished"
-        scan_jobs[job_id]["result"] = result
-
-    # DB'ye kalici yaz. Thread icindeyiz, FastAPI'nin Depends(get_db)
-    # mekanizmasi burada kullanilamaz (o sadece HTTP istekleri icin calisir),
-    # o yuzden kendi session'imizi elle aciyoruz.
     db = SessionLocal()
     try:
+        previous = crud.get_previous_finished_scan(db, target, job_id)
+        result["fark_motoru"] = (
+            hesapla_fark(previous.result, result) if previous is not None else None
+        )
+
+        with scan_jobs_lock:
+            scan_jobs[job_id]["status"] = "finished"
+            scan_jobs[job_id]["result"] = result
+
         crud.finish_scan(db, job_id, result)
     finally:
         db.close()
@@ -59,10 +59,13 @@ def start_scan(request: ScanRequest, db: Session = Depends(get_db)):
             "result": None,
         }
 
-    # Tarama baslar baslamaz DB'de "running" durumunda bir kayit aciyoruz.
     crud.create_scan(db, job_id, request.target)
 
-    thread = threading.Thread(target=_run_scan_job, args=(job_id, request.target), daemon=True)
+    thread = threading.Thread(
+        target=_run_scan_job,
+        args=(job_id, request.target, request.settings),
+        daemon=True,
+    )
     thread.start()
 
     return {"job_id": job_id}
@@ -74,10 +77,9 @@ def get_scan_status(job_id: str, db: Session = Depends(get_db)):
         job = scan_jobs.get(job_id)
 
     if job is None:
-        # Bellekte yok (orn. backend yeniden baslatildi) - DB'ye bak.
         record = crud.get_scan(db, job_id)
         if record is None:
-            raise HTTPException(status_code=404, detail="Bu job_id bulunamadi.")
+            raise HTTPException(status_code=404, detail="This job_id was not found.")
         return {
             "status": record.status,
             "progress": {m: "done" for m in MODULES} if record.status == "finished" else {},
@@ -118,7 +120,7 @@ def get_scan_detail(job_id: str, db: Session = Depends(get_db)):
     """Belirli bir gecmis taramanin TAM detayi (sonuc + varsa AI analizi)."""
     record = crud.get_scan(db, job_id)
     if record is None:
-        raise HTTPException(status_code=404, detail="Bu job_id bulunamadi.")
+        raise HTTPException(status_code=404, detail="This job_id was not found.")
 
     return {
         "job_id": record.id,

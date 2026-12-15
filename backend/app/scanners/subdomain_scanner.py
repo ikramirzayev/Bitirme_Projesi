@@ -9,14 +9,14 @@ def parse_sublist3r_output(raw_output):
     baslangic = None
     for i, line in enumerate(lines):
         if "Total Unique Subdomains Found" in line:
-            baslangic = i + 1   # subdomainler baslar
+            baslangic = i + 1   
             break
 
     if baslangic is None:
         return []
 
 
-    subdomains = [line.strip() for line in lines[baslangic:] if line.strip()]#subdomainlerin basindan sonuna kadar alir 
+    subdomains = [line.strip() for line in lines[baslangic:] if line.strip()]
     return subdomains
 
 
@@ -31,15 +31,15 @@ def run_subdomain_scan(target):
     if result.returncode != 0:
         return {
             "error": True,
-            "message": "Sublist3r calisirken hata verdi.",
+            "message": "Sublist3r returned an error.",
             "stderr": result.stderr,
-        }#Komut calismazsa 
-
+        }
     subdomains = parse_sublist3r_output(result.stdout)#Parse olunmus
 
     return {
     "subdomains": subdomains,
-    "note": "Bu modul, yerel test ortaminin (localhost) subdomain kavramina sahip "
-            "olmamasi nedeniyle, gercek ve zengin bir subdomain yapisina sahip "
-            "'yahoo.com' domaini uzerinde PASIF (sadece OSINT) olarak demo amacli calistirilmistir.",
+    "note": "Since the local test environment (localhost) has no concept of "
+            "subdomains, this module is run in PASSIVE (OSINT-only) demo mode "
+            "against the 'yahoo.com' domain, which has a real and rich "
+            "subdomain structure.",
 }

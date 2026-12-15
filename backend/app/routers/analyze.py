@@ -16,21 +16,21 @@ def analyze_job(job_id: str, db: Session = Depends(get_db)):
 
     if job is not None:
         if job["status"] != "finished":
-            raise HTTPException(status_code=400, detail="Tarama henuz bitmedi, analiz edilemez.")
+            raise HTTPException(status_code=400, detail="The scan hasn't finished yet; it can't be analyzed.")
         scan_result = job["result"]
     else:
         # Bellekte yok (backend yeniden baslatilmis olabilir) - DB'den oku.
         record = crud.get_scan(db, job_id)
         if record is None:
-            raise HTTPException(status_code=404, detail="Bu job_id bulunamadi.")
+            raise HTTPException(status_code=404, detail="This job_id was not found.")
         if record.status != "finished":
-            raise HTTPException(status_code=400, detail="Tarama henuz bitmedi, analiz edilemez.")
+            raise HTTPException(status_code=400, detail="The scan hasn't finished yet; it can't be analyzed.")
         scan_result = record.result
 
     try:
         analysis = analyze_scan_results(scan_result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Claude analizi sirasinda hata: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error during Claude analysis: {str(e)}")
 
     if job is not None:
         with scan_jobs_lock:

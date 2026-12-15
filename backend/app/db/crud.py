@@ -46,3 +46,14 @@ def list_scans(db: Session, limit: int = 50):
         .limit(limit)
         .all()
     )
+def get_previous_finished_scan(db: Session, target: str, exclude_job_id: str):
+    return (
+        db.query(ScanRecord)
+        .filter(
+            ScanRecord.target == target,
+            ScanRecord.status == "finished",
+            ScanRecord.id != exclude_job_id,
+        )
+        .order_by(desc(ScanRecord.finished_at))
+        .first()
+    )

@@ -43,9 +43,9 @@ def enrich_with_cve_data(scan_data: dict) -> str:
         return ""
 
     return (
-        "Asagida, tarama sonuclarinda gecen CVE ID'lerine ait NVD "
-        "(National Vulnerability Database) resmi kayitlari var. Bu bilgi "
-        "guvenilir ve guncel bir kaynaktir - ilgili bulgularin 'neden_onemli' "
-        "alaninda bu resmi aciklamalara ve CVSS skoruna atifta bulun:\n\n"
+        "Below are the official NVD (National Vulnerability Database) records "
+        "for the CVE IDs that appear in the scan results. This information is "
+        "a reliable, up-to-date source - cite these official descriptions and "
+        "the CVSS score in the relevant findings' 'neden_onemli' field:\n\n"
         + "\n".join(blocks)
     )

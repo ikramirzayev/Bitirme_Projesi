@@ -3,6 +3,8 @@ import json
 import subprocess
 import uuid
 
+from app.finding_explanations import explain_finding
+
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -22,38 +24,55 @@ def parse_nuclei_jsonl(jsonl_file):
                 "name": veri.get("info", {}).get("name"),
                 "severity": veri.get("info", {}).get("severity"),
                 "matched_at": veri.get("matched-at"),
+                "aciklama": explain_finding(veri.get("info", {}).get("tags")),
             })
     return findings
 
 
-def run_nuclei(target, concurrency=50, tags=None):
+def run_nuclei(target, concurrency=50, tags=None, severity=None):
     output_file = os.path.join(CURRENT_DIR, f"nuclei_output_{uuid.uuid4().hex}.jsonl")
     tags_to_use = tags or "exposure,misconfig,default-login,xss,sqli,takeover,config,backup,debug"
 
-    result = subprocess.run(
-        [
-            "nuclei",
-            "-u", target,
-            "-ni",
-            "-mhe", "0",
-            "-c", str(concurrency),
-            "-rl", "500",
-            "-timeout", "3",
-            "-tags", tags_to_use,
-            "-severity", "low,medium,high,critical",
-            "-jsonl",
-            "-o", output_file,
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    if severity:
+        severity_to_use = ",".join(severity) if isinstance(severity, (list, tuple, set)) else severity
+    else:
+        severity_to_use = "low,medium,high,critical"
+
+    try:
+        result = subprocess.run(
+            [
+                "nuclei",
+                "-u", target,
+                "-ni",
+                "-duc",
+                "-mhe", "0",
+                "-c", str(concurrency),
+                "-rl", "500",
+                "-timeout", "3",
+                "-tags", tags_to_use,
+                "-severity", severity_to_use,
+                "-jsonl",
+                "-o", output_file,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,  # nuclei hicbir sebeple sonsuza kadar takili kalmasin
+        )
+    except subprocess.TimeoutExpired:
+        if os.path.exists(output_file):
+            os.remove(output_file)
+        return {
+            "error": True,
+            "message": "The Nuclei scan timed out (did not finish within 180 seconds).",
+            "stderr": "",
+        }
 
     if result.returncode != 0:
         return {
             "error": True,
-            "message": "Nuclei calisirken bir hata olustu.",
+            "message": "An error occurred while running Nuclei.",
             "stderr": result.stderr,
         }
 

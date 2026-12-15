@@ -8,12 +8,11 @@ from app.db import models
 Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title=APP_TITLE,
-    description="Hedef sistemlerde otomatik keşif yapan ve bulguları AI ile "
-                 "yorumlayan pentest asistanı API.",
+    description="An API that performs automated reconnaissance on target "
+                 "systems and interprets the findings with AI.",
     version=APP_VERSION,
 )
 
-# Frontend (Vite, localhost:5173) backend'e istek atabilsin diye
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -22,7 +21,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Uç noktaları (endpoints) ekle
 app.include_router(health.router)
 app.include_router(scan.router)
 app.include_router(analyze.router)

@@ -1,16 +1,21 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import "./App.css";
+import iconShield from "./assets/figma/icon-shield.svg";
+import iconSearch from "./assets/figma/icon-search.svg";
+import iconPlay from "./assets/figma/icon-play.svg";
+import iconPlus from "./assets/figma/icon-plus.svg";
+import iconUser from "./assets/figma/icon-user.svg";
+import iconTarget from "./assets/figma/icon-target.svg";
+import iconCheck from "./assets/figma/icon-check.svg";
+import iconClock from "./assets/figma/icon-clock.svg";
+import iconTag from "./assets/figma/icon-tag.svg";
 
 const API_BASE = "http://localhost:8000";
 
 const BAGLANTI_HATASI_MESAJI =
-  "Backend'e ulasilamadi. Sunucunun (uvicorn) calistigindan emin olup tekrar deneyin.";
+  "Could not reach the backend. Make sure the server (uvicorn) is running and try again.";
 
 function kullaniciyaGosterilecekHata(err) {
-  // Tarayici fetch() backend'e hic ulasamadiginda "TypeError: Failed to
-  // fetch" gibi teknik bir mesaj firlatir - bunu anlasilir bir Turkce
-  // mesaja ceviriyoruz (bkz. NFR-11). Backend'den normal donen hatalar
-  // (orn. "hedef gecersiz") zaten anlasilir oldugu icin oldugu gibi kalir.
   if (err instanceof TypeError) {
     return BAGLANTI_HATASI_MESAJI;
   }
@@ -18,20 +23,31 @@ function kullaniciyaGosterilecekHata(err) {
 }
 
 const MODULE_LABELS = {
-  nmap: "Nmap Port Taramasi",
-  subdomains: "Subdomain Taramasi (Sublist3r)",
-  tech_juice: "Teknoloji Tespiti - Juice Shop",
-  tech_dvwa: "Teknoloji Tespiti - DVWA",
-  nuclei_juice: "Zafiyet Taramasi - Juice Shop (Nuclei)",
-  nuclei_dvwa: "Zafiyet Taramasi - DVWA (Nuclei)",
+  nmap: "Nmap Port Scan",
+  subdomains: "Subdomain Scan (Sublist3r)",
+  tech_juice: "Technology Detection - Juice Shop",
+  tech_dvwa: "Technology Detection - DVWA",
+  nuclei_juice: "Vulnerability Scan - Juice Shop (Nuclei)",
+  nuclei_dvwa: "Vulnerability Scan - DVWA (Nuclei)",
 };
 
-function riskRengi(seviye) {
+function riskEtiketiEn(seviye) {
   const s = (seviye || "").toLowerCase();
-  if (s === "kritik") return "risk-kritik";
-  if (s === "yuksek") return "risk-yuksek";
-  if (s === "orta") return "risk-orta";
-  if (s === "dusuk") return "risk-dusuk";
+  if (s === "kritik") return "CRITICAL";
+  if (s === "yuksek") return "HIGH";
+  if (s === "orta") return "MEDIUM";
+  if (s === "dusuk") return "LOW";
+  return (seviye || "UNKNOWN").toUpperCase();
+}
+
+function riskRengi(seviye) {
+  // Hem eski Turkce (gecmis DB kayitlari) hem yeni Ingilizce (analyzer.py
+  // artik Ingilizce risk_seviyesi uretiyor) degerlerini destekler.
+  const s = (seviye || "").toLowerCase();
+  if (s === "kritik" || s === "critical") return "risk-kritik";
+  if (s === "yuksek" || s === "high") return "risk-yuksek";
+  if (s === "orta" || s === "medium") return "risk-orta";
+  if (s === "dusuk" || s === "low") return "risk-dusuk";
   return "risk-bilinmiyor";
 }
 
@@ -42,6 +58,14 @@ function severityRengi(sev) {
   if (s === "medium") return "risk-orta";
   if (s === "low") return "risk-dusuk";
   return "risk-bilinmiyor";
+}
+
+function durumTr(durum) {
+  const s = (durum || "").toLowerCase();
+  if (s === "open") return "Open";
+  if (s === "closed") return "Closed";
+  if (s === "filtered") return "Filtered";
+  return durum;
 }
 
 function cardAccent(seviye) {
@@ -67,22 +91,114 @@ function NucleiFindings({ title, data }) {
     <div className="sub-section">
       <h3>{title}</h3>
       {data.count === 0 ? (
-        <p className="muted">Bulgu yok.</p>
+        <p className="muted">No findings.</p>
       ) : (
         <div className="finding-list">
           {data.findings.map((f, i) => (
-            <div key={i} className={`finding-card ${cardAccent(f.severity)}`}>
-              <div className="finding-header">
-                <span className="finding-title">{f.name || f.template_id}</span>
-                <span className={`risk-pill ${severityRengi(f.severity)}`}>
-                  {f.severity}
-                </span>
-              </div>
-              <p className="finding-text">{f.matched_at}</p>
-            </div>
+        <div key={i} className={`finding-card ${cardAccent(f.severity)}`}>
+          <div className="finding-header">
+            <span className="finding-title">{f.name || f.template_id}</span>
+            <span className={`risk-pill ${severityRengi(f.severity)}`}>
+              {(f.severity || "unknown").toUpperCase()}
+            </span>
+          </div>
+          <p className="finding-text">{f.matched_at}</p>
+          {f.aciklama && <p className="finding-why">{f.aciklama}</p>}
+        </div>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function FarkMotoruPanel({ data }) {
+  if (data === undefined) return null;
+
+  if (data === null) {
+    return (
+      <div className="results result-section">
+        <h2>Diff Engine (Change Analysis)</h2>
+        <p className="muted">
+          No previously completed scan was found for this target - no comparison could be made.
+          The next scan will be compared against this one.
+        </p>
+      </div>
+    );
+  }
+
+  const nucleiBolumleri = [
+    { baslik: "Juice Shop", fark: data.nuclei?.juice_shop },
+    { baslik: "DVWA", fark: data.nuclei?.dvwa },
+  ];
+
+  return (
+    <div className="results result-section">
+      <h2>Diff Engine (Change Analysis)</h2>
+      <p className="muted">This scan is being compared against the previous scan of the same target.</p>
+
+      <div className="sub-section">
+        <h3>Nmap Ports</h3>
+        {data.nmap.yeni_acilan_portlar.length === 0 && data.nmap.kapanan_portlar.length === 0 ? (
+          <p className="muted">No change in port status.</p>
+        ) : (
+          <>
+            {data.nmap.yeni_acilan_portlar.length > 0 && (
+              <p className="fark-yeni">
+                Newly opened ports: {data.nmap.yeni_acilan_portlar.join(", ")}
+              </p>
+            )}
+            {data.nmap.kapanan_portlar.length > 0 && (
+              <p className="fark-giderilen">
+                Closed ports: {data.nmap.kapanan_portlar.join(", ")}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
+      {nucleiBolumleri.map(({ baslik, fark }) => (
+        <div className="sub-section" key={baslik}>
+          <h3>Nuclei - {baslik}</h3>
+          {!fark || (fark.yeni_bulgular.length === 0 && fark.giderilen_bulgular.length === 0) ? (
+            <p className="muted">
+              No change in findings ({fark?.degismeyen_sayisi ?? 0} findings unchanged).
+            </p>
+          ) : (
+            <>
+              {fark.yeni_bulgular.length > 0 && (
+                <div className="fark-liste">
+                  <p className="fark-liste-baslik fark-yeni">
+                    New findings ({fark.yeni_bulgular.length})
+                  </p>
+                  {fark.yeni_bulgular.map((b, i) => (
+                    <p key={i} className="fark-liste-item">{b.name || b.template_id}</p>
+                  ))}
+                </div>
+              )}
+              {fark.giderilen_bulgular.length > 0 && (
+                <div className="fark-liste">
+                  <p className="fark-liste-baslik fark-giderilen">
+                    Findings no longer present ({fark.giderilen_bulgular.length})
+                  </p>
+                  {fark.giderilen_bulgular.map((b, i) => (
+                    <p key={i} className="fark-liste-item">{b.name || b.template_id}</p>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ))}
+
+      <div className="sub-section">
+        <h3>Subdomains</h3>
+        <p className="muted">
+          Newly seen: {data.subdomains.yeni_subdomainler.length} ·{" "}
+          No longer seen: {data.subdomains.kaybolan_subdomainler.length} ·{" "}
+          Unchanged: {data.subdomains.degismeyen_sayisi}
+        </p>
+      </div>
     </div>
   );
 }
@@ -91,8 +207,8 @@ function AgentKararSureci({ steps }) {
   if (!steps || steps.length === 0) {
     return (
       <p className="muted">
-        Agent, ilk tarama verisini yeterli buldu ve ek bir arac cagirmadan
-        nihai raporu uretti.
+        The agent found the initial scan data sufficient and produced the
+        final report without calling any additional tools.
       </p>
     );
   }
@@ -101,12 +217,12 @@ function AgentKararSureci({ steps }) {
       {steps.map((s, i) => (
         <div key={i} className="agent-step-card">
           <div className="agent-step-header">
-            <span className="agent-step-badge">Adim {s.adim}</span>
+            <span className="agent-step-badge">Step {s.adim}</span>
             <span className="agent-step-tool">{s.girdi_metni}</span>
           </div>
           {s.neden && (
             <p className="agent-step-neden">
-              <b>Gerekce:</b> {s.neden}
+              <b>Rationale:</b> {s.neden}
             </p>
           )}
           <p className="agent-step-result">{s.sonuc_metni}</p>
@@ -122,7 +238,7 @@ function TechList({ data }) {
   }
   const items = data?.technologies || [];
   if (items.length === 0) {
-    return <p className="muted">Teknoloji tespit edilemedi.</p>;
+    return <p className="muted">No technology detected.</p>;
   }
   return (
     <ul className="tech-list">
@@ -165,7 +281,7 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
   return (
     <>
       <div className="results result-section">
-        <h2>Nmap Port Taramasi</h2>
+        <h2>Nmap Port Scan</h2>
         {result.nmap?.error ? (
           <p className="status error">{result.nmap.message}</p>
         ) : (
@@ -174,16 +290,16 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
               <thead>
                 <tr>
                   <th>Port</th>
-                  <th>Durum</th>
-                  <th>Servis</th>
-                  <th>Detay</th>
+                  <th>Status</th>
+                  <th>Service</th>
+                  <th>Details</th>
                 </tr>
               </thead>
               <tbody>
                 {nmapPorts.map((p, i) => (
                   <tr key={i}>
                     <td>{getField(p, ["port", "Port"])}</td>
-                    <td>{getField(p, ["state", "durum", "Durum"])}</td>
+                    <td>{durumTr(getField(p, ["state", "durum", "Durum"]))}</td>
                     <td>{getField(p, ["service", "servis", "Servis"])}</td>
                     <td>
                       {p.product || p.version
@@ -196,7 +312,7 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
             </table>
             {nmapPorts.length === 0 && (
               <>
-                <p className="muted">Port verisi bulunamadi veya alan adlari eslemiyor.</p>
+                <p className="muted">No port data found, or the field names don't match.</p>
                 <pre className="debug-dump">
                   {JSON.stringify(result.nmap, null, 2)}
                 </pre>
@@ -207,7 +323,7 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
       </div>
 
       <div className="results result-section">
-        <h2>Subdomain Taramasi</h2>
+        <h2>Subdomain Scan</h2>
         {result.subdomains?.error ? (
           <p className="status error">{result.subdomains.message}</p>
         ) : (
@@ -220,8 +336,8 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
             {allSubdomains.length > 3 && (
               <button className="detail-btn" onClick={onToggleSubdomains}>
                 {subdomainsExpanded
-                  ? "Daha Az Goster"
-                  : `Detayli Incele (${allSubdomains.length} subdomain)`}
+                  ? "Show Less"
+                  : `View Details (${allSubdomains.length} subdomains)`}
               </button>
             )}
             {result.subdomains?.note && (
@@ -232,7 +348,7 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
       </div>
 
       <div className="results result-section">
-        <h2>Teknoloji Tespiti</h2>
+        <h2>Technology Detection</h2>
         <div className="sub-section">
           <h3>Juice Shop</h3>
           <TechList data={result.technologies?.juice_shop} />
@@ -244,11 +360,134 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
       </div>
 
       <div className="results result-section">
-        <h2>Zafiyet Taramasi (Nuclei)</h2>
+        <h2>Vulnerability Scan (Nuclei)</h2>
         <NucleiFindings title="Juice Shop" data={result.nuclei?.nuclei_juice} />
         <NucleiFindings title="DVWA" data={result.nuclei?.nuclei_dvwa} />
       </div>
+
+      <FarkMotoruPanel data={result.fark_motoru} />
     </>
+  );
+}
+
+function formatElapsed(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}m ${s}s`;
+}
+
+function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId }) {
+  const moduleKeys = Object.keys(MODULE_LABELS);
+  const doneCount = moduleKeys.filter((k) => progress[k] === "done").length;
+  const firstPendingIndex = moduleKeys.findIndex((k) => progress[k] !== "done");
+
+  return (
+    <section className="scan-progress-wrap">
+      <div className="progress-top-card">
+        <div className="progress-meta-row">
+          <div className="progress-meta-live">
+            <span className="live-dot" />
+            <span className="live-label">ACTIVE SCAN</span>
+          </div>
+          <div className="progress-meta-right">
+            <span className="meta-item">
+              <span className="meta-key">Target:</span>
+              <span className="meta-value-chip">{target}</span>
+            </span>
+            <span className="meta-sep">•</span>
+            <span className="meta-item">
+              <span className="meta-key">Elapsed time:</span>
+              <span className="meta-value">{formatElapsed(elapsedSec)}</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="progress-gauge">
+          <div className="progress-gauge-row">
+            <span className="progress-gauge-label">Scan Workflow</span>
+            <span className="progress-gauge-percent">{percent}%</span>
+          </div>
+          <div className="progress-bar-track">
+            <div className="progress-bar-fill" style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+
+        <div className="progress-footnote">
+          <span className="footnote-left">
+            <img src={iconTag} alt="" />
+            Job ID: {activeJobId ? activeJobId.slice(0, 8) : "-"}
+          </span>
+          <span className="footnote-right">
+            {doneCount} / {moduleKeys.length} modules completed
+          </span>
+        </div>
+      </div>
+
+      <div className="module-checklist">
+        {moduleKeys.map((key, i) => {
+          const label = MODULE_LABELS[key];
+          const isDone = progress[key] === "done";
+          const isRunning = !isDone && i === firstPendingIndex;
+          const status = isDone ? "done" : isRunning ? "running" : "pending";
+
+          return (
+            <div key={key} className={`module-card module-card-${status}`}>
+              <div className="module-card-left">
+                <div className={`module-icon module-icon-${status}`}>
+                  {status === "done" && <img src={iconCheck} alt="" />}
+                  {status === "running" && <span className="module-spinner" />}
+                  {status === "pending" && <img src={iconClock} alt="" />}
+                </div>
+                <div className="module-text">
+                  <p className="module-title">{label}</p>
+                  <p className="module-subtitle">
+                    {status === "done"
+                      ? "Completed"
+                      : status === "running"
+                      ? "Running..."
+                      : "Waiting"}
+                  </p>
+                </div>
+              </div>
+              <span className={`module-pill module-pill-${status}`}>
+                {status === "done" ? "Done" : status === "running" ? "Running" : "Waiting"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function SentinelHeader() {
+  return (
+    <header className="sentinel-header">
+      <div className="sentinel-header-inner">
+        <div className="sentinel-header-left">
+          <a className="sentinel-brand" href="#top">
+            <img src={iconShield} alt="" className="sentinel-brand-icon" />
+            <span>Sentinel</span>
+          </a>
+          <nav className="sentinel-nav">
+            <span className="sentinel-nav-link">Overview</span>
+            <span className="sentinel-nav-link active">Scans</span>
+            <span className="sentinel-nav-link">Vulnerabilities</span>
+            <span className="sentinel-nav-link">Integrations</span>
+            <span className="sentinel-nav-link">Settings</span>
+          </nav>
+        </div>
+        <div className="sentinel-header-right">
+          <a className="sentinel-new-scan-btn" href="#top">
+            <img src={iconPlus} alt="" />
+            <span>New Scan</span>
+          </a>
+          <span className="sentinel-avatar">
+            <img src={iconUser} alt="" />
+          </span>
+        </div>
+      </div>
+    </header>
   );
 }
 
@@ -266,6 +505,36 @@ function App() {
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
 
+  const [activeJobId, setActiveJobId] = useState(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const scanStartRef = useRef(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [agentStepsOpen, setAgentStepsOpen] = useState(false);
+  const [openFindings, setOpenFindings] = useState({});
+  const [settings, setSettings] = useState({
+    tools: { nmap: true, subdomains: true, tech: true, nuclei: true },
+    nmap_profile: "deep",
+    nuclei_severity: ["low", "medium", "high", "critical"],
+    scope: { include: "", exclude: "" },
+  });
+
+  function toggleTool(name) {
+    setSettings((s) => ({ ...s, tools: { ...s.tools, [name]: !s.tools[name] } }));
+  }
+
+  function toggleSeverity(level) {
+    setSettings((s) => {
+      const varMi = s.nuclei_severity.includes(level);
+      const yeni = varMi
+        ? s.nuclei_severity.filter((x) => x !== level)
+        : [...s.nuclei_severity, level];
+      return { ...s, nuclei_severity: yeni };
+    });
+  }
+
+  function toggleFinding(i) {
+    setOpenFindings((s) => ({ ...s, [i]: !s[i] }));
+  }
   const totalModules = Object.keys(MODULE_LABELS).length;
 
   const startScan = async () => {
@@ -278,28 +547,43 @@ function App() {
     setPercent(0);
     setSubdomainsExpanded(false);
     setLastJobId(null);
+    setActiveJobId(null);
+    setElapsedSec(0);
+    scanStartRef.current = Date.now();
 
     try {
       const startRes = await fetch(`${API_BASE}/scan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target }),
+        body: JSON.stringify({
+          target,
+          settings: {
+            ...settings,
+            scope: {
+              include: settings.scope.include.split(",").map((s) => s.trim()).filter(Boolean),
+              exclude: settings.scope.exclude.split(",").map((s) => s.trim()).filter(Boolean),
+            },
+          },
+        }),
       });
 
       if (!startRes.ok) {
         const errBody = await startRes.json();
-        throw new Error(errBody.detail || "Tarama baslatilamadi.");
+        throw new Error(errBody.detail || "Could not start the scan.");
       }
 
       const { job_id } = await startRes.json();
+      setActiveJobId(job_id);
 
       const intervalId = setInterval(async () => {
         try {
+          setElapsedSec(Math.round((Date.now() - scanStartRef.current) / 1000));
+
           const statusRes = await fetch(`${API_BASE}/scan/status/${job_id}`);
           if (!statusRes.ok) {
             clearInterval(intervalId);
             setLoading(false);
-            setError("Tarama durumu alinamadi.");
+            setError("Could not retrieve scan status.");
             return;
           }
 
@@ -319,7 +603,7 @@ function App() {
           } else if (statusData.status === "error") {
             clearInterval(intervalId);
             setLoading(false);
-            setError(statusData.error || "Tarama sirasinda hata olustu.");
+            setError(statusData.error || "An error occurred during the scan.");
           }
         } catch (pollErr) {
           clearInterval(intervalId);
@@ -338,13 +622,15 @@ function App() {
     setAnalysisLoading(true);
     setAnalysisError(null);
     setAnalysis(null);
+    setAgentStepsOpen(false);
+    setOpenFindings({});
     try {
       const analyzeRes = await fetch(`${API_BASE}/analyze/${lastJobId}`, {
         method: "POST",
       });
       if (!analyzeRes.ok) {
         const errBody = await analyzeRes.json();
-        throw new Error(errBody.detail || "Analiz basarisiz.");
+        throw new Error(errBody.detail || "Analysis failed.");
       }
       const analyzeData = await analyzeRes.json();
       setAnalysis(analyzeData);
@@ -356,54 +642,141 @@ function App() {
   };
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <h1>AI Destekli Otonom Pentest Ajani</h1>
+    <div className="app-shell" id="top">
+      <SentinelHeader />
+
+      <section className="scan-hero">
+        <div className="scan-hero-icon">
+          <img src={iconTarget} alt="" />
+        </div>
+        <h1>New Security Scan</h1>
         <p className="subtitle">
-          Nmap, Sublist3r, Wappalyzer ve Nuclei ile otomatik recon + Claude ile
-          akilli bulgular
+          Enter a target for automated recon with Nmap, Sublist3r, Wappalyzer
+          and Nuclei, plus AI-powered findings from Claude.
         </p>
-      </header>
 
-      <div className="scan-controls">
-        <input
-          type="text"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="Hedef (orn. 127.0.0.1)"
-          disabled={loading}
-        />
-        <button onClick={startScan} disabled={loading}>
-          {loading ? "Taraniyor..." : "Taramayi Baslat"}
-        </button>
-      </div>
-
-      {loading && (
-        <div className="scan-progress">
-          <div className="radar-wrapper">
-            <div className="radar-ring radar-ring-outer" />
-            <div className="radar-ring radar-ring-mid" />
-            <div className="radar-ring radar-ring-inner" />
-            <div className="radar-sweep" />
-            <div className="radar-dot" />
-          </div>
-
-          <div className="progress-bar-track">
-            <div
-              className="progress-bar-fill"
-              style={{ width: `${percent}%` }}
+        <div className="scan-controls">
+          <div className="scan-input-wrap">
+            <img src={iconSearch} alt="" className="scan-input-icon" />
+            <input
+              type="text"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder="e.g. 127.0.0.1 or api.example.com"
+              disabled={loading}
             />
           </div>
-          <p className="progress-percent">%{percent}</p>
-
-          <ul className="module-progress-list">
-            {Object.entries(MODULE_LABELS).map(([key, label]) => (
-              <li key={key} className={progress[key] === "done" ? "done" : ""}>
-                {progress[key] === "done" ? "[Tamamlandi]" : "[Bekliyor]"} {label}
-              </li>
-            ))}
-          </ul>
+          <button onClick={startScan} disabled={loading}>
+            {!loading && <img src={iconPlay} alt="" className="btn-play-icon" />}
+            {loading ? "Scanning..." : "Start Scan"}
+          </button>
         </div>
+        <div className="settings-block">
+          <button
+            type="button"
+            className="settings-toggle"
+            onClick={() => setSettingsOpen((v) => !v)}
+          >
+            {settingsOpen ? "▾" : "▸"} Advanced Settings
+          </button>
+
+          {settingsOpen && (
+            <div className="settings-panel">
+              <div className="settings-group">
+                <h4>Tools to Use in Scan</h4>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={settings.tools.nmap} onChange={() => toggleTool("nmap")} />
+                  Nmap (Port Scan)
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={settings.tools.subdomains} onChange={() => toggleTool("subdomains")} />
+                  Subdomain Scan
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={settings.tools.tech} onChange={() => toggleTool("tech")} />
+                  Technology Detection
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={settings.tools.nuclei} onChange={() => toggleTool("nuclei")} />
+                  Nuclei (Vulnerability Scan)
+                </label>
+              </div>
+
+              <div className={`settings-group ${!settings.tools.nmap ? "settings-group-disabled" : ""}`}>
+                <h4>Nmap Scan Depth</h4>
+                <select
+                  className="settings-select"
+                  value={settings.nmap_profile}
+                  disabled={!settings.tools.nmap}
+                  onChange={(e) => setSettings((s) => ({ ...s, nmap_profile: e.target.value }))}
+                >
+                  <option value="quick">Quick</option>
+                  <option value="standard">Standard</option>
+                  <option value="deep">Deep</option>
+                </select>
+              </div>
+
+              <div className={`settings-group ${!settings.tools.nuclei ? "settings-group-disabled" : ""}`}>
+                <h4>Nuclei Risk Level</h4>
+                <label className="settings-checkbox">
+                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("low")} onChange={() => toggleSeverity("low")} />
+                  Low
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("medium")} onChange={() => toggleSeverity("medium")} />
+                  Medium
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("high")} onChange={() => toggleSeverity("high")} />
+                  High
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("critical")} onChange={() => toggleSeverity("critical")} />
+                  Critical
+                </label>
+              </div>
+
+              <div className="settings-group">
+                <h4>Scope Filter</h4>
+                <label className="settings-label">
+                  Include (comma-separated, e.g. *.internal.com)
+                  <input
+                    type="text"
+                    className="settings-input"
+                    value={settings.scope.include}
+                    onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, include: e.target.value } }))}
+                    placeholder="leave empty to include everything"
+                  />
+                </label>
+                <label className="settings-label">
+                  Exclude (comma-separated, e.g. test.*)
+                  <input
+                    type="text"
+                    className="settings-input"
+                    value={settings.scope.exclude}
+                    onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, exclude: e.target.value } }))}
+                    placeholder="can be left empty"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="scan-hero-tags">
+          <span><i /> IPv4 / IPv6</span>
+          <span><i /> Domain / Hostname</span>
+          <span><i /> Docker Targets</span>
+        </div>
+      </section>
+
+      {loading && (
+        <ScanProgressCard
+          target={target}
+          percent={percent}
+          progress={progress}
+          elapsedSec={elapsedSec}
+          activeJobId={activeJobId}
+        />
       )}
 
       {error && <p className="status error">{error}</p>}
@@ -417,26 +790,32 @@ function App() {
       {result && !loading && (
         <div className="analyze-trigger">
           <button onClick={runAnalysis} disabled={analysisLoading}>
-            {analysisLoading ? "Analiz Ediliyor..." : "AI Analizi Yap"}
+            {analysisLoading ? "Analyzing..." : "Run AI Analysis"}
           </button>
         </div>
       )}
 
       {analysisError && (
-        <p className="status error">AI Analizi: {analysisError}</p>
+        <p className="status error">AI Analysis: {analysisError}</p>
       )}
 
       {analysis && (
         <div className="results result-section ai-analysis">
-          <h2>AI Analizi</h2>
+          <h2>AI Analysis</h2>
           <div className={`risk-badge ${riskRengi(analysis.genel_risk_seviyesi)}`}>
-            Genel Risk: {analysis.genel_risk_seviyesi?.toUpperCase()}
+            Overall Risk: {riskEtiketiEn(analysis.genel_risk_seviyesi)}
           </div>
           <p className="ai-summary">{analysis.ozet}</p>
 
           <div className="sub-section agent-steps-section">
-            <h3>Agent Karar Sureci</h3>
-            <AgentKararSureci steps={analysis.agent_karar_sureci} />
+            <button
+              type="button"
+              className="collapsible-header"
+              onClick={() => setAgentStepsOpen((v) => !v)}
+            >
+              <h3>{agentStepsOpen ? "▾" : "▸"} Agent Decision Process</h3>
+            </button>
+            {agentStepsOpen && <AgentKararSureci steps={analysis.agent_karar_sureci} />}
           </div>
 
           {analysis.bulgular && analysis.bulgular.length > 0 ? (
@@ -445,26 +824,37 @@ function App() {
                 <div className="finding-header">
                   <span className="finding-title">{b.baslik}</span>
                   <span className={`risk-pill ${riskRengi(b.risk_seviyesi)}`}>
-                    {b.risk_seviyesi}
+                    {riskEtiketiEn(b.risk_seviyesi)}
                   </span>
                 </div>
                 <p className="finding-text">{b.aciklama}</p>
-                <p className="finding-why">
-                  <b>Neden onemli:</b> {b.neden_onemli}
-                </p>
-                <p className="finding-action">
-                  <b>Onerilen aksiyon:</b> {b.onerilen_aksiyon}
-                </p>
+                <button
+                  type="button"
+                  className="finding-detail-toggle"
+                  onClick={() => toggleFinding(i)}
+                >
+                  {openFindings[i] ? "Hide Details ▾" : "View Details ▸"}
+                </button>
+                {openFindings[i] && (
+                  <>
+                    <p className="finding-why">
+                      <b>Why it matters:</b> {b.neden_onemli}
+                    </p>
+                    <p className="finding-action">
+                      <b>Recommended action:</b> {b.onerilen_aksiyon}
+                    </p>
+                  </>
+                )}
               </div>
             ))
           ) : (
-            <p className="muted">Belirgin bir bulgu raporlanmadi.</p>
+            <p className="muted">No significant findings were reported.</p>
           )}
         </div>
       )}
 
       <footer className="app-footer">
-        <p>Bitirme Projesi - Ikram Irzayev - Bilgisayar Muhendisligi</p>
+        <p>Senior Capstone Project - Ikram Irzayev - Computer Engineering</p>
       </footer>
     </div>
   );

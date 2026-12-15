@@ -14,57 +14,67 @@ client = Anthropic()
 class Bulgu(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    baslik: str = Field(description="Zafiyetin/bulgunun kisa basligi")
-    risk_seviyesi: str = Field(description="dusuk, orta, yuksek veya kritik")
-    aciklama: str = Field(description="Bulgunun ne oldugunun teknik aciklamasi")
-    neden_onemli: str = Field(description="Bu bulgu NEDEN risk tasiyor - somut, 'cunku...' ile baslayan bir aciklama")
-    onerilen_aksiyon: str = Field(description="Bu bulguyu dogrulamak/duzeltmek icin somut, uygulanabilir bir adim")
+    baslik: str = Field(description="Short title of the vulnerability/finding, in English")
+    risk_seviyesi: str = Field(description="low, medium, high, or critical")
+    aciklama: str = Field(description="Technical explanation of what the finding is, in English")
+    neden_onemli: str = Field(description="WHY this finding is risky - a concrete explanation starting with 'because...', in English")
+    onerilen_aksiyon: str = Field(description="A concrete, actionable step to verify/fix this finding, in English")
 
 
 class AnalizSonucu(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    genel_risk_seviyesi: str = Field(description="dusuk, orta, yuksek veya kritik - tum taramanin ozeti")
-    ozet: str = Field(description="2-3 cumlelik, teknik olmayan bir yoneticiye anlatir gibi genel ozet")
-    bulgular: list[Bulgu] = Field(description="Onem sirasina gore (en kritik once) siralanmis bulgu listesi, en fazla 6 bulgu")
+    genel_risk_seviyesi: str = Field(description="low, medium, high, or critical - summary of the whole scan")
+    ozet: str = Field(description="A 2-3 sentence overall summary, in English, written as if explaining to a non-technical manager")
+    bulgular: list[Bulgu] = Field(description="List of findings ordered by importance (most critical first), at most 6 findings")
 
 
-AGENT_SYSTEM_PROMPT = """Sen deneyimli bir sizma testi uzmanisin ve kendi kararlarini
-verebilen bir AI ajanisin. Sana ham tarama sonuclari (Nmap, Nuclei, Wappalyzer,
-Sublist3r ciktisi) verilecek. Gorevin bu veriyi incelemek, eksik/belirsiz gordugun
-yerlerde elindeki araclari (tools) kullanarak EK BILGI toplamak, ve en sonunda
-somut, gerekceli bulgular icin yeterli materyali hazirlamaktir.
+AGENT_SYSTEM_PROMPT = """You are an experienced penetration testing expert and
+an AI agent capable of making your own decisions. You will be given raw scan
+results (Nmap, Nuclei, Wappalyzer, Sublist3r output). Your job is to review
+this data, use the tools available to you to gather ADDITIONAL INFORMATION
+wherever you find it incomplete or unclear, and ultimately prepare enough
+material for concrete, well-justified findings.
 
-KARAR SURECIN:
-1. RECON: Once elindeki tarama verisini dikkatlice incele.
-2. DEGERLENDIRME: Her olasi bulgu icin kendine sor - "bunu dogrulamak veya
-   derinlestirmek icin ek bilgiye ihtiyacim var mi?"
-   - Veride bir CVE ID goruyorsan ama resmi aciklamasini/CVSS skorunu bilmiyorsan
-     -> lookup_cve arabini kullan.
-   - Bir port/servis belirsizse ve belirli bir zafiyet turunden (orn. sqli, xss,
-     exposed-panels) supheleniyorsan -> run_targeted_nuclei_scan ile ek, odakli
-     bir tarama tetikle.
-3. ONERI: Yeterli bilgiye sahip oldugunda arac kullanmayi birak; bir sonraki
-   mesajda senden nihai rapor istenecek.
+YOUR DECISION PROCESS:
+1. RECON: First, carefully review the scan data you have.
+2. EVALUATION: For every possible finding, ask yourself - "do I need
+   additional information to confirm or deepen this?"
+   - If you see a CVE ID in the data but don't know its official
+     description/CVSS score -> use the lookup_cve tool.
+   - If a port/service is unclear and you suspect a specific vulnerability
+     class (e.g. sqli, xss, exposed-panels) -> trigger an additional, focused
+     scan with run_targeted_nuclei_scan.
+3. RECOMMENDATION: Once you have enough information, stop using tools; the
+   next message will ask you for the final report.
 
-KURALLAR:
-- Gereksiz yere arac cagirma - sadece gercekten belirsizlik varsa kullan.
-- En fazla birkac arac cagrisi yap (zaman/maliyet sinirli).
-- Sadece elindeki veriye (ilk tarama + arac sonuclari) dayan, asla uydurma.
+RULES:
+- Don't call tools unnecessarily - only when there is genuine ambiguity.
+- Make at most a few tool calls (time/cost is limited).
+- Rely only on the data you have (initial scan + tool results); never make
+  things up.
+
+Write all of your findings and output text in English.
 """
 
-FINAL_SYSTEM_PROMPT = """Az once topladigin tum bilgiye (ilk tarama sonucu + arac
-cagrilarindan gelen ek veri) dayanarak, bir insan pentester'in raporunda yer
-alacak turden somut, eyleme donusturulebilir bulgular uret.
+FINAL_SYSTEM_PROMPT = """Based on all the information you've just gathered
+(the initial scan result + any additional data from tool calls), produce
+concrete, actionable findings of the kind that would appear in a human
+pentester's report.
 
-KURALLAR:
-- Her bulgu icin 'neden_onemli' alaninda MUTLAKA somut bir gerekce ver.
-- Eger arac cagrisiyla resmi bir CVE/CVSS kaydi elde ettiysen, buna acikca atifta
-  bulun.
-- Sadece elindeki veriye dayan, veride olmayan bir seyi varsayma/uydurma.
-- Tarama sonucunda hicbir anlamli bulgu yoksa, bunu durustce belirt.
-- Teknik ama anlasilir bir dil kullan.
-- En fazla 6 bulgu ver, en onemlilerini sec - kisa ve oz yaz.
+RULES:
+- For every finding, the 'neden_onemli' field MUST include a concrete
+  justification.
+- If a tool call got you an official CVE/CVSS record, cite it explicitly.
+- Rely only on the data you have; never assume or invent something that
+  isn't in the data.
+- If the scan produced no meaningful findings, say so honestly.
+- Use technical but understandable language.
+- Give at most 6 findings, choosing the most important ones - keep it
+  concise.
+- Write every text field (baslik, aciklama, neden_onemli, onerilen_aksiyon,
+  ozet) in English. The risk_seviyesi / genel_risk_seviyesi fields must be
+  one of: low, medium, high, critical.
 """
 
 MAX_AGENT_ITERATIONS = 4
@@ -74,11 +84,11 @@ def _girdi_metni(arac: str, girdi: dict) -> str:
     """Arac girdisini arayuzde tek satirda gosterilecek, insan-okunabilir bir
     cumleye cevirir."""
     if arac == "lookup_cve":
-        return f"{girdi.get('cve_id', '?')} icin NVD sorgulandi"
+        return f"Queried NVD for {girdi.get('cve_id', '?')}"
     if arac == "run_targeted_nuclei_scan":
         return (
-            f"{girdi.get('target', '?')} hedefine "
-            f"'{girdi.get('tags', '?')}' etiketleriyle ek tarama"
+            f"Additional scan on {girdi.get('target', '?')} "
+            f"with tags '{girdi.get('tags', '?')}'"
         )
     return str(girdi)
 
@@ -87,16 +97,16 @@ def _sonuc_metni(arac: str, sonuc: dict) -> str:
     """Arac sonucunu arayuzde tek satirda gosterilecek, insan-okunabilir bir
     cumleye cevirir."""
     if isinstance(sonuc, dict) and sonuc.get("error"):
-        return f"Hata: {sonuc['error']}"
+        return f"Error: {sonuc['error']}"
     if arac == "lookup_cve":
-        if isinstance(sonuc, dict) and sonuc.get("bulunamadi"):
-            return "NVD'de kayit bulunamadi"
+        if isinstance(sonuc, dict) and sonuc.get("not_found"):
+            return "No record found in NVD"
         cvss = sonuc.get("cvss_score") if isinstance(sonuc, dict) else None
-        return f"CVSS skoru: {cvss}" if cvss is not None else "NVD kaydi getirildi"
+        return f"CVSS score: {cvss}" if cvss is not None else "NVD record retrieved"
     if arac == "run_targeted_nuclei_scan":
         count = sonuc.get("count") if isinstance(sonuc, dict) else None
-        return f"{count} bulgu tespit edildi" if count is not None else "Tarama tamamlandi"
-    return "Tamamlandi"
+        return f"{count} findings detected" if count is not None else "Scan completed"
+    return "Completed"
 
 
 def run_agent_loop(scan_data: dict) -> tuple[list, list]:
@@ -105,7 +115,7 @@ def run_agent_loop(scan_data: dict) -> tuple[list, list]:
     arayuzde gosterilecek arac-cagrisi adimlarini (steps) doner."""
     messages = [{
         "role": "user",
-        "content": f"Asagidaki tarama sonuclarini incele:\n\n{scan_data}",
+        "content": f"Review the following scan results:\n\n{scan_data}",
     }]
 
     steps = []
@@ -158,8 +168,8 @@ def analyze_scan_results(scan_data: dict) -> dict:
     conversation.append({
         "role": "user",
         "content": (
-            "Simdi topladigin tum bilgiye dayanarak NIHAI raporu "
-            "yapilandirilmis JSON olarak uret."
+            "Now, based on all the information you've gathered, produce the "
+            "FINAL report as structured JSON."
         ),
     })
 
@@ -174,9 +184,9 @@ def analyze_scan_results(scan_data: dict) -> dict:
     print(f"[analyzer] stop_reason = {response.stop_reason}")
 
     if response.stop_reason == "max_tokens":
-        raise RuntimeError("Claude'un cevabi max_tokens limitine takildi, yarida kesildi.")
+        raise RuntimeError("Claude's response hit the max_tokens limit and was cut off.")
     if response.stop_reason == "refusal":
-        raise RuntimeError("Claude cevabi 'refusal' ile durdurdu - sema ile uyumsuzluk olabilir.")
+        raise RuntimeError("Claude stopped the response with 'refusal' - this may indicate a schema mismatch.")
 
     text = next(b.text for b in response.content if b.type == "text")
     data = json.loads(text)
