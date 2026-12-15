@@ -1067,3 +1067,56 @@ body {
   color: var(--sn-text);
   font-size: 0.9rem;
 }
+/* --- Header nav butonlari (Hafta 11 Step 3 - Scan History navigasyonu) --- */
+
+.sentinel-nav-btn {
+  background: none;
+  border: none;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sentinel-nav-btn:hover {
+  color: var(--sn-text);
+}
+
+/* --- Scan History (Hafta 11 Step 3) --- */
+
+.history-wrap {
+  margin-top: 1.5rem;
+}
+
+.history-table th,
+.history-table td {
+  vertical-align: middle;
+}
+
+.history-jobid {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--sn-text-faint);
+}
+
+.history-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.history-actions a.detail-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.history-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.4rem;
+}
+
+.history-detail-header h2 {
+  margin: 0;
+}

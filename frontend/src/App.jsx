@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import "./App.css";
 import iconShield from "./assets/figma/icon-shield.svg";
 import iconSearch from "./assets/figma/icon-search.svg";
@@ -75,6 +75,21 @@ function cardAccent(seviye) {
   if (s === "orta" || s === "medium") return "card-orta";
   if (s === "dusuk" || s === "low") return "card-dusuk";
   return "card-bilinmiyor";
+}
+
+function statusPillClass(status) {
+  const s = (status || "").toLowerCase();
+  if (s === "finished") return "risk-dusuk";
+  if (s === "running") return "risk-orta";
+  if (s === "error") return "risk-kritik";
+  return "risk-bilinmiyor";
+}
+
+function formatDateTime(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString();
 }
 
 function NucleiFindings({ title, data }) {
@@ -370,6 +385,226 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
   );
 }
 
+function AnalysisPanel({ analysis }) {
+  const [agentStepsOpen, setAgentStepsOpen] = useState(false);
+  const [openFindings, setOpenFindings] = useState({});
+
+  function toggleFinding(i) {
+    setOpenFindings((s) => ({ ...s, [i]: !s[i] }));
+  }
+
+  if (!analysis) return null;
+
+  return (
+    <div className="results result-section ai-analysis">
+      <h2>AI Analysis</h2>
+      <div className={`risk-badge ${riskRengi(analysis.genel_risk_seviyesi)}`}>
+        Overall Risk: {riskEtiketiEn(analysis.genel_risk_seviyesi)}
+      </div>
+      <p className="ai-summary">{analysis.ozet}</p>
+
+      <div className="sub-section agent-steps-section">
+        <button
+          type="button"
+          className="collapsible-header"
+          onClick={() => setAgentStepsOpen((v) => !v)}
+        >
+          <h3>{agentStepsOpen ? "▾" : "▸"} Agent Decision Process</h3>
+        </button>
+        {agentStepsOpen && <AgentKararSureci steps={analysis.agent_karar_sureci} />}
+      </div>
+
+      {analysis.bulgular && analysis.bulgular.length > 0 ? (
+        analysis.bulgular.map((b, i) => (
+          <div key={i} className={`finding-card ${cardAccent(b.risk_seviyesi)}`}>
+            <div className="finding-header">
+              <span className="finding-title">{b.baslik}</span>
+              <span className={`risk-pill ${riskRengi(b.risk_seviyesi)}`}>
+                {riskEtiketiEn(b.risk_seviyesi)}
+              </span>
+            </div>
+            <p className="finding-text">{b.aciklama}</p>
+            <button
+              type="button"
+              className="finding-detail-toggle"
+              onClick={() => toggleFinding(i)}
+            >
+              {openFindings[i] ? "Hide Details ▾" : "View Details ▸"}
+            </button>
+            {openFindings[i] && (
+              <>
+                <p className="finding-why">
+                  <b>Why it matters:</b> {b.neden_onemli}
+                </p>
+                <p className="finding-action">
+                  <b>Recommended action:</b> {b.onerilen_aksiyon}
+                </p>
+              </>
+            )}
+          </div>
+        ))
+      ) : (
+        <p className="muted">No significant findings were reported.</p>
+      )}
+    </div>
+  );
+}
+
+function ScanHistoryPanel() {
+  const [scans, setScans] = useState([]);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState(null);
+
+  const [selectedJobId, setSelectedJobId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  const [subdomainsExpanded, setSubdomainsExpanded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadScans() {
+      setListLoading(true);
+      setListError(null);
+      try {
+        const res = await fetch(`${API_BASE}/scans`);
+        if (!res.ok) throw new Error("Could not load scan history.");
+        const data = await res.json();
+        const sorted = [...data].sort(
+          (a, b) => new Date(b.created_at) - new Date(a.created_at)
+        );
+        if (!cancelled) setScans(sorted);
+      } catch (err) {
+        if (!cancelled) setListError(kullaniciyaGosterilecekHata(err));
+      } finally {
+        if (!cancelled) setListLoading(false);
+      }
+    }
+
+    loadScans();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function viewDetail(jobId) {
+    setSelectedJobId(jobId);
+    setDetail(null);
+    setDetailError(null);
+    setSubdomainsExpanded(false);
+    setDetailLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/scans/${jobId}`);
+      if (!res.ok) {
+        const errBody = await res.json();
+        throw new Error(errBody.detail || "Could not load scan detail.");
+      }
+      const data = await res.json();
+      setDetail(data);
+    } catch (err) {
+      setDetailError(kullaniciyaGosterilecekHata(err));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeDetail() {
+    setSelectedJobId(null);
+    setDetail(null);
+    setDetailError(null);
+  }
+
+  return (
+    <section className="history-wrap">
+      <div className="results result-section">
+        <h2>Scan History</h2>
+
+        {listLoading && <p className="muted">Loading scan history...</p>}
+        {listError && <p className="status error">{listError}</p>}
+
+        {!listLoading && !listError && (
+          scans.length === 0 ? (
+            <p className="muted">No scans yet.</p>
+          ) : (
+            <table className="host-card history-table">
+              <thead>
+                <tr>
+                  <th>Target</th>
+                  <th>Status</th>
+                  <th>Created At</th>
+                  <th>Finished At</th>
+                  <th>Job ID</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {scans.map((s) => (
+                  <tr key={s.job_id}>
+                    <td>{s.target}</td>
+                    <td>
+                      <span className={`risk-pill ${statusPillClass(s.status)}`}>
+                        {(s.status || "unknown").toUpperCase()}
+                      </span>
+                    </td>
+                    <td>{formatDateTime(s.created_at)}</td>
+                    <td>{formatDateTime(s.finished_at)}</td>
+                    <td className="history-jobid">{s.job_id.slice(0, 8)}</td>
+                    <td>
+                      <div className="history-actions">
+                        <button className="detail-btn" onClick={() => viewDetail(s.job_id)}>
+                          View
+                        </button>
+                        {s.status === "finished" && (
+                          <a
+                            className="detail-btn"
+                            href={`${API_BASE}/scans/${s.job_id}/report.pdf`}
+                          >
+                            PDF
+                          </a>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
+        )}
+      </div>
+
+      {selectedJobId && (
+        <div className="results result-section history-detail">
+          <div className="history-detail-header">
+            <h2>Scan Detail - {detail?.target || selectedJobId.slice(0, 8)}</h2>
+            <button className="detail-btn" onClick={closeDetail}>
+              Close
+            </button>
+          </div>
+
+          {detailLoading && <p className="muted">Loading...</p>}
+          {detailError && <p className="status error">{detailError}</p>}
+
+          {detail && (
+            <>
+              <p className="muted">
+                Status: {detail.status} · Created: {formatDateTime(detail.created_at)} ·{" "}
+                Finished: {formatDateTime(detail.finished_at)}
+              </p>
+              <VulnOutput
+                result={detail.result}
+                subdomainsExpanded={subdomainsExpanded}
+                onToggleSubdomains={() => setSubdomainsExpanded((v) => !v)}
+              />
+              <AnalysisPanel key={selectedJobId} analysis={detail.analysis} />
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function formatElapsed(totalSeconds) {
   const m = Math.floor(totalSeconds / 60);
   const s = totalSeconds % 60;
@@ -460,25 +695,51 @@ function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId }
   );
 }
 
-function SentinelHeader() {
+function SentinelHeader({ view, onNavigate }) {
   return (
     <header className="sentinel-header">
       <div className="sentinel-header-inner">
         <div className="sentinel-header-left">
-          <a className="sentinel-brand" href="#top">
+          <a
+            className="sentinel-brand"
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate("scan");
+            }}
+          >
             <img src={iconShield} alt="" className="sentinel-brand-icon" />
             <span>Sentinel</span>
           </a>
           <nav className="sentinel-nav">
-            <span className="sentinel-nav-link">Overview</span>
-            <span className="sentinel-nav-link active">Scans</span>
+            <button
+              type="button"
+              className={`sentinel-nav-link sentinel-nav-btn ${view === "scan" ? "active" : ""}`}
+              onClick={() => onNavigate("scan")}
+            >
+              Overview
+            </button>
+            <button
+              type="button"
+              className={`sentinel-nav-link sentinel-nav-btn ${view === "history" ? "active" : ""}`}
+              onClick={() => onNavigate("history")}
+            >
+              Scans
+            </button>
             <span className="sentinel-nav-link">Vulnerabilities</span>
             <span className="sentinel-nav-link">Integrations</span>
             <span className="sentinel-nav-link">Settings</span>
           </nav>
         </div>
         <div className="sentinel-header-right">
-          <a className="sentinel-new-scan-btn" href="#top">
+          <a
+            className="sentinel-new-scan-btn"
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate("scan");
+            }}
+          >
             <img src={iconPlus} alt="" />
             <span>New Scan</span>
           </a>
@@ -492,6 +753,8 @@ function SentinelHeader() {
 }
 
 function App() {
+  const [view, setView] = useState("scan");
+
   const [target, setTarget] = useState("127.0.0.1");
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState({});
@@ -509,8 +772,6 @@ function App() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const scanStartRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [agentStepsOpen, setAgentStepsOpen] = useState(false);
-  const [openFindings, setOpenFindings] = useState({});
   const [settings, setSettings] = useState({
     tools: { nmap: true, subdomains: true, tech: true, nuclei: true },
     nmap_profile: "deep",
@@ -532,9 +793,6 @@ function App() {
     });
   }
 
-  function toggleFinding(i) {
-    setOpenFindings((s) => ({ ...s, [i]: !s[i] }));
-  }
   const totalModules = Object.keys(MODULE_LABELS).length;
 
   const startScan = async () => {
@@ -622,8 +880,6 @@ function App() {
     setAnalysisLoading(true);
     setAnalysisError(null);
     setAnalysis(null);
-    setAgentStepsOpen(false);
-    setOpenFindings({});
     try {
       const analyzeRes = await fetch(`${API_BASE}/analyze/${lastJobId}`, {
         method: "POST",
@@ -643,214 +899,168 @@ function App() {
 
   return (
     <div className="app-shell" id="top">
-      <SentinelHeader />
+      <SentinelHeader view={view} onNavigate={setView} />
 
-      <section className="scan-hero">
-        <div className="scan-hero-icon">
-          <img src={iconTarget} alt="" />
-        </div>
-        <h1>New Security Scan</h1>
-        <p className="subtitle">
-          Enter a target for automated recon with Nmap, Sublist3r, Wappalyzer
-          and Nuclei, plus AI-powered findings from Claude.
-        </p>
+      {view === "history" ? (
+        <ScanHistoryPanel />
+      ) : (
+        <>
+          <section className="scan-hero">
+            <div className="scan-hero-icon">
+              <img src={iconTarget} alt="" />
+            </div>
+            <h1>New Security Scan</h1>
+            <p className="subtitle">
+              Enter a target for automated recon with Nmap, Sublist3r, Wappalyzer
+              and Nuclei, plus AI-powered findings from Claude.
+            </p>
 
-        <div className="scan-controls">
-          <div className="scan-input-wrap">
-            <img src={iconSearch} alt="" className="scan-input-icon" />
-            <input
-              type="text"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              placeholder="e.g. 127.0.0.1 or api.example.com"
-              disabled={loading}
+            <div className="scan-controls">
+              <div className="scan-input-wrap">
+                <img src={iconSearch} alt="" className="scan-input-icon" />
+                <input
+                  type="text"
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value)}
+                  placeholder="e.g. 127.0.0.1 or api.example.com"
+                  disabled={loading}
+                />
+              </div>
+              <button onClick={startScan} disabled={loading}>
+                {!loading && <img src={iconPlay} alt="" className="btn-play-icon" />}
+                {loading ? "Scanning..." : "Start Scan"}
+              </button>
+            </div>
+            <div className="settings-block">
+              <button
+                type="button"
+                className="settings-toggle"
+                onClick={() => setSettingsOpen((v) => !v)}
+              >
+                {settingsOpen ? "▾" : "▸"} Advanced Settings
+              </button>
+
+              {settingsOpen && (
+                <div className="settings-panel">
+                  <div className="settings-group">
+                    <h4>Tools to Use in Scan</h4>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" checked={settings.tools.nmap} onChange={() => toggleTool("nmap")} />
+                      Nmap (Port Scan)
+                    </label>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" checked={settings.tools.subdomains} onChange={() => toggleTool("subdomains")} />
+                      Subdomain Scan
+                    </label>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" checked={settings.tools.tech} onChange={() => toggleTool("tech")} />
+                      Technology Detection
+                    </label>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" checked={settings.tools.nuclei} onChange={() => toggleTool("nuclei")} />
+                      Nuclei (Vulnerability Scan)
+                    </label>
+                  </div>
+
+                  <div className={`settings-group ${!settings.tools.nmap ? "settings-group-disabled" : ""}`}>
+                    <h4>Nmap Scan Depth</h4>
+                    <select
+                      className="settings-select"
+                      value={settings.nmap_profile}
+                      disabled={!settings.tools.nmap}
+                      onChange={(e) => setSettings((s) => ({ ...s, nmap_profile: e.target.value }))}
+                    >
+                      <option value="quick">Quick</option>
+                      <option value="standard">Standard</option>
+                      <option value="deep">Deep</option>
+                    </select>
+                  </div>
+
+                  <div className={`settings-group ${!settings.tools.nuclei ? "settings-group-disabled" : ""}`}>
+                    <h4>Nuclei Risk Level</h4>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("low")} onChange={() => toggleSeverity("low")} />
+                      Low
+                    </label>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("medium")} onChange={() => toggleSeverity("medium")} />
+                      Medium
+                    </label>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("high")} onChange={() => toggleSeverity("high")} />
+                      High
+                    </label>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("critical")} onChange={() => toggleSeverity("critical")} />
+                      Critical
+                    </label>
+                  </div>
+
+                  <div className="settings-group">
+                    <h4>Scope Filter</h4>
+                    <label className="settings-label">
+                      Include (comma-separated, e.g. *.internal.com)
+                      <input
+                        type="text"
+                        className="settings-input"
+                        value={settings.scope.include}
+                        onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, include: e.target.value } }))}
+                        placeholder="leave empty to include everything"
+                      />
+                    </label>
+                    <label className="settings-label">
+                      Exclude (comma-separated, e.g. test.*)
+                      <input
+                        type="text"
+                        className="settings-input"
+                        value={settings.scope.exclude}
+                        onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, exclude: e.target.value } }))}
+                        placeholder="can be left empty"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="scan-hero-tags">
+              <span><i /> IPv4 / IPv6</span>
+              <span><i /> Domain / Hostname</span>
+              <span><i /> Docker Targets</span>
+            </div>
+          </section>
+
+          {loading && (
+            <ScanProgressCard
+              target={target}
+              percent={percent}
+              progress={progress}
+              elapsedSec={elapsedSec}
+              activeJobId={activeJobId}
             />
-          </div>
-          <button onClick={startScan} disabled={loading}>
-            {!loading && <img src={iconPlay} alt="" className="btn-play-icon" />}
-            {loading ? "Scanning..." : "Start Scan"}
-          </button>
-        </div>
-        <div className="settings-block">
-          <button
-            type="button"
-            className="settings-toggle"
-            onClick={() => setSettingsOpen((v) => !v)}
-          >
-            {settingsOpen ? "▾" : "▸"} Advanced Settings
-          </button>
+          )}
 
-          {settingsOpen && (
-            <div className="settings-panel">
-              <div className="settings-group">
-                <h4>Tools to Use in Scan</h4>
-                <label className="settings-checkbox">
-                  <input type="checkbox" checked={settings.tools.nmap} onChange={() => toggleTool("nmap")} />
-                  Nmap (Port Scan)
-                </label>
-                <label className="settings-checkbox">
-                  <input type="checkbox" checked={settings.tools.subdomains} onChange={() => toggleTool("subdomains")} />
-                  Subdomain Scan
-                </label>
-                <label className="settings-checkbox">
-                  <input type="checkbox" checked={settings.tools.tech} onChange={() => toggleTool("tech")} />
-                  Technology Detection
-                </label>
-                <label className="settings-checkbox">
-                  <input type="checkbox" checked={settings.tools.nuclei} onChange={() => toggleTool("nuclei")} />
-                  Nuclei (Vulnerability Scan)
-                </label>
-              </div>
+          {error && <p className="status error">{error}</p>}
 
-              <div className={`settings-group ${!settings.tools.nmap ? "settings-group-disabled" : ""}`}>
-                <h4>Nmap Scan Depth</h4>
-                <select
-                  className="settings-select"
-                  value={settings.nmap_profile}
-                  disabled={!settings.tools.nmap}
-                  onChange={(e) => setSettings((s) => ({ ...s, nmap_profile: e.target.value }))}
-                >
-                  <option value="quick">Quick</option>
-                  <option value="standard">Standard</option>
-                  <option value="deep">Deep</option>
-                </select>
-              </div>
+          <VulnOutput
+            result={result}
+            subdomainsExpanded={subdomainsExpanded}
+            onToggleSubdomains={() => setSubdomainsExpanded((v) => !v)}
+          />
 
-              <div className={`settings-group ${!settings.tools.nuclei ? "settings-group-disabled" : ""}`}>
-                <h4>Nuclei Risk Level</h4>
-                <label className="settings-checkbox">
-                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("low")} onChange={() => toggleSeverity("low")} />
-                  Low
-                </label>
-                <label className="settings-checkbox">
-                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("medium")} onChange={() => toggleSeverity("medium")} />
-                  Medium
-                </label>
-                <label className="settings-checkbox">
-                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("high")} onChange={() => toggleSeverity("high")} />
-                  High
-                </label>
-                <label className="settings-checkbox">
-                  <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("critical")} onChange={() => toggleSeverity("critical")} />
-                  Critical
-                </label>
-              </div>
-
-              <div className="settings-group">
-                <h4>Scope Filter</h4>
-                <label className="settings-label">
-                  Include (comma-separated, e.g. *.internal.com)
-                  <input
-                    type="text"
-                    className="settings-input"
-                    value={settings.scope.include}
-                    onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, include: e.target.value } }))}
-                    placeholder="leave empty to include everything"
-                  />
-                </label>
-                <label className="settings-label">
-                  Exclude (comma-separated, e.g. test.*)
-                  <input
-                    type="text"
-                    className="settings-input"
-                    value={settings.scope.exclude}
-                    onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, exclude: e.target.value } }))}
-                    placeholder="can be left empty"
-                  />
-                </label>
-              </div>
+          {result && !loading && (
+            <div className="analyze-trigger">
+              <button onClick={runAnalysis} disabled={analysisLoading}>
+                {analysisLoading ? "Analyzing..." : "Run AI Analysis"}
+              </button>
             </div>
           )}
-        </div>
-        <div className="scan-hero-tags">
-          <span><i /> IPv4 / IPv6</span>
-          <span><i /> Domain / Hostname</span>
-          <span><i /> Docker Targets</span>
-        </div>
-      </section>
 
-      {loading && (
-        <ScanProgressCard
-          target={target}
-          percent={percent}
-          progress={progress}
-          elapsedSec={elapsedSec}
-          activeJobId={activeJobId}
-        />
-      )}
-
-      {error && <p className="status error">{error}</p>}
-
-      <VulnOutput
-        result={result}
-        subdomainsExpanded={subdomainsExpanded}
-        onToggleSubdomains={() => setSubdomainsExpanded((v) => !v)}
-      />
-
-      {result && !loading && (
-        <div className="analyze-trigger">
-          <button onClick={runAnalysis} disabled={analysisLoading}>
-            {analysisLoading ? "Analyzing..." : "Run AI Analysis"}
-          </button>
-        </div>
-      )}
-
-      {analysisError && (
-        <p className="status error">AI Analysis: {analysisError}</p>
-      )}
-
-      {analysis && (
-        <div className="results result-section ai-analysis">
-          <h2>AI Analysis</h2>
-          <div className={`risk-badge ${riskRengi(analysis.genel_risk_seviyesi)}`}>
-            Overall Risk: {riskEtiketiEn(analysis.genel_risk_seviyesi)}
-          </div>
-          <p className="ai-summary">{analysis.ozet}</p>
-
-          <div className="sub-section agent-steps-section">
-            <button
-              type="button"
-              className="collapsible-header"
-              onClick={() => setAgentStepsOpen((v) => !v)}
-            >
-              <h3>{agentStepsOpen ? "▾" : "▸"} Agent Decision Process</h3>
-            </button>
-            {agentStepsOpen && <AgentKararSureci steps={analysis.agent_karar_sureci} />}
-          </div>
-
-          {analysis.bulgular && analysis.bulgular.length > 0 ? (
-            analysis.bulgular.map((b, i) => (
-              <div key={i} className={`finding-card ${cardAccent(b.risk_seviyesi)}`}>
-                <div className="finding-header">
-                  <span className="finding-title">{b.baslik}</span>
-                  <span className={`risk-pill ${riskRengi(b.risk_seviyesi)}`}>
-                    {riskEtiketiEn(b.risk_seviyesi)}
-                  </span>
-                </div>
-                <p className="finding-text">{b.aciklama}</p>
-                <button
-                  type="button"
-                  className="finding-detail-toggle"
-                  onClick={() => toggleFinding(i)}
-                >
-                  {openFindings[i] ? "Hide Details ▾" : "View Details ▸"}
-                </button>
-                {openFindings[i] && (
-                  <>
-                    <p className="finding-why">
-                      <b>Why it matters:</b> {b.neden_onemli}
-                    </p>
-                    <p className="finding-action">
-                      <b>Recommended action:</b> {b.onerilen_aksiyon}
-                    </p>
-                  </>
-                )}
-              </div>
-            ))
-          ) : (
-            <p className="muted">No significant findings were reported.</p>
+          {analysisError && (
+            <p className="status error">AI Analysis: {analysisError}</p>
           )}
-        </div>
+
+          <AnalysisPanel key={lastJobId || "none"} analysis={analysis} />
+        </>
       )}
 
       <footer className="app-footer">
