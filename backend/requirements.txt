@@ -11,3 +11,5 @@ requests
 sqlalchemy
 anthropic
 reportlab
+PyJWT==2.10.1
+bcrypt==4.2.0

@@ -1574,3 +1574,61 @@ body {
 .history-detail-header h2 {
   margin: 0;
 }
+
+/* --- Login screen --- */
+
+.login-shell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 1.1rem;
+  margin-bottom: 0.6rem;
+}
+
+.login-card h2 {
+  margin: 0.2rem 0 0.3rem;
+}
+
+.login-card form {
+  text-align: left;
+  margin-top: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field label {
+  font-size: 0.85rem;
+  color: var(--sn-text-muted);
+}
+
+.field .settings-input {
+  width: 100%;
+}
+
+.login-submit {
+  width: 100%;
+  justify-content: center;
+  margin-top: 0.2rem;
+}

@@ -1,7 +1,8 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import ALLOWED_ORIGINS, APP_TITLE, APP_VERSION
-from app.routers import health, scan, analyze, vulnerabilities, settings
+from app.core.deps import get_current_user
+from app.routers import auth, health, scan, analyze, vulnerabilities, settings
 from app.db.database import Base, engine
 from app.db import models
 
@@ -21,8 +22,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# /auth/login kimlik dogrulamasiz, geri kalan her sey tek-admin oturumu
+# gerektiriyor (/health hariç - canli/health-check ucu hep acik kalsin).
+app.include_router(auth.router)
 app.include_router(health.router)
-app.include_router(scan.router)
-app.include_router(analyze.router)
-app.include_router(vulnerabilities.router)
-app.include_router(settings.router)
+app.include_router(scan.router, dependencies=[Depends(get_current_user)])
+app.include_router(analyze.router, dependencies=[Depends(get_current_user)])
+app.include_router(vulnerabilities.router, dependencies=[Depends(get_current_user)])
+app.include_router(settings.router, dependencies=[Depends(get_current_user)])

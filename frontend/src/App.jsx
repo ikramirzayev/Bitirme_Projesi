@@ -8,6 +8,8 @@ import iconCheck from "./assets/figma/icon-check.svg";
 import iconClock from "./assets/figma/icon-clock.svg";
 import iconTag from "./assets/figma/icon-tag.svg";
 import { LangProvider, useLang } from "./i18n.jsx";
+import { AuthProvider, useAuth, authFetch } from "./auth.jsx";
+import LoginPage from "./LoginPage.jsx";
 
 const API_BASE = "http://localhost:8000";
 
@@ -746,7 +748,7 @@ function ScanHistoryPanel() {
       setListLoading(true);
       setListError(null);
       try {
-        const res = await fetch(`${API_BASE}/scans`);
+        const res = await authFetch(`${API_BASE}/scans`);
         if (!res.ok) throw new Error(t("could_not_load_history"));
         const data = await res.json();
         const sorted = [...data].sort(
@@ -774,7 +776,7 @@ function ScanHistoryPanel() {
     setSubdomainsExpanded(false);
     setDetailLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/scans/${jobId}?lang=${lang}`);
+      const res = await authFetch(`${API_BASE}/scans/${jobId}?lang=${lang}`);
       if (!res.ok) {
         const errBody = await res.json();
         throw new Error(errBody.detail || t("could_not_load_detail"));
@@ -792,6 +794,28 @@ function ScanHistoryPanel() {
     setSelectedJobId(null);
     setDetail(null);
     setDetailError(null);
+  }
+
+  // The PDF endpoint requires the same bearer token as everything else now,
+  // so a plain <a href> can't be used for it (the browser's top-level
+  // navigation sends no Authorization header). Fetch it as a blob instead
+  // and trigger the download through a throwaway <a>/object URL.
+  async function downloadPdf(jobId, pdfLang, onError) {
+    try {
+      const res = await authFetch(`${API_BASE}/scans/${jobId}/report.pdf?lang=${pdfLang}`);
+      if (!res.ok) throw new Error(t("could_not_load_detail"));
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `sentinel-report-${jobId.slice(0, 8)}-${pdfLang}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      onError(kullaniciyaGosterilecekHata(err, t));
+    }
   }
 
   return (
@@ -842,18 +866,20 @@ function ScanHistoryPanel() {
                         </button>
                         {s.status === "finished" && (
                           <>
-                            <a
+                            <button
+                              type="button"
                               className="detail-btn"
-                              href={`${API_BASE}/scans/${s.job_id}/report.pdf?lang=en`}
+                              onClick={() => downloadPdf(s.job_id, "en", setListError)}
                             >
                               {t("pdf_btn")} (EN)
-                            </a>
-                            <a
+                            </button>
+                            <button
+                              type="button"
                               className="detail-btn"
-                              href={`${API_BASE}/scans/${s.job_id}/report.pdf?lang=tr`}
+                              onClick={() => downloadPdf(s.job_id, "tr", setListError)}
                             >
                               {t("pdf_btn")} (TR)
-                            </a>
+                            </button>
                           </>
                         )}
                       </div>
@@ -918,18 +944,20 @@ function ScanHistoryPanel() {
                     </div>
                   </div>
                   <div className="scan-hero-actions">
-                    <a
+                    <button
+                      type="button"
                       className="btn-secondary"
-                      href={`${API_BASE}/scans/${selectedJobId}/report.pdf?lang=en`}
+                      onClick={() => downloadPdf(selectedJobId, "en", setDetailError)}
                     >
                       {t("export_pdf")} (EN)
-                    </a>
-                    <a
+                    </button>
+                    <button
+                      type="button"
                       className="btn-secondary"
-                      href={`${API_BASE}/scans/${selectedJobId}/report.pdf?lang=tr`}
+                      onClick={() => downloadPdf(selectedJobId, "tr", setDetailError)}
                     >
                       {t("export_pdf")} (TR)
-                    </a>
+                    </button>
                     <button type="button" className="btn-secondary" onClick={closeDetail}>
                       {t("close_btn")}
                     </button>
@@ -968,7 +996,7 @@ function VulnerabilitiesPanel() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`${API_BASE}/vulnerabilities`);
+        const res = await authFetch(`${API_BASE}/vulnerabilities`);
         if (!res.ok) throw new Error(t("could_not_load_vulns"));
         const json = await res.json();
         if (!cancelled) setData(json);
@@ -1072,7 +1100,7 @@ function IntegrationsPanel() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`${API_BASE}/integrations?lang=${lang}`);
+        const res = await authFetch(`${API_BASE}/integrations?lang=${lang}`);
         if (!res.ok) throw new Error(t("could_not_load_integrations"));
         const json = await res.json();
         if (!cancelled) setData(json);
@@ -1154,7 +1182,7 @@ function SettingsPanel({ onSaved }) {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`${API_BASE}/settings`);
+        const res = await authFetch(`${API_BASE}/settings`);
         if (!res.ok) throw new Error(t("could_not_load_settings"));
         const json = await res.json();
         if (!cancelled) setForm(json);
@@ -1186,7 +1214,7 @@ function SettingsPanel({ onSaved }) {
     setError(null);
     setSaveMessage(null);
     try {
-      const res = await fetch(`${API_BASE}/settings`, {
+      const res = await authFetch(`${API_BASE}/settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
@@ -1376,6 +1404,7 @@ function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId, 
 
 function SentinelHeader({ view, onNavigate }) {
   const { t, lang, setLang } = useLang();
+  const { logout } = useAuth();
   return (
     <header className="sentinel-header">
       <div className="sentinel-header-inner">
@@ -1456,6 +1485,9 @@ function SentinelHeader({ view, onNavigate }) {
           >
             <span>{t("new_scan")}</span>
           </a>
+          <button type="button" className="btn-secondary logout-btn" onClick={logout}>
+            {t("logout")}
+          </button>
         </div>
       </div>
     </header>
@@ -1496,7 +1528,7 @@ function AppInner() {
     let cancelled = false;
     async function loadDefaults() {
       try {
-        const res = await fetch(`${API_BASE}/settings`);
+        const res = await authFetch(`${API_BASE}/settings`);
         if (!res.ok) return;
         const defaults = await res.json();
         if (cancelled) return;
@@ -1555,7 +1587,7 @@ function AppInner() {
     scanStartRef.current = Date.now();
 
     try {
-      const startRes = await fetch(`${API_BASE}/scan`, {
+      const startRes = await authFetch(`${API_BASE}/scan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1582,7 +1614,7 @@ function AppInner() {
         try {
           setElapsedSec(Math.round((Date.now() - scanStartRef.current) / 1000));
 
-          const statusRes = await fetch(`${API_BASE}/scan/status/${job_id}?lang=${lang}`);
+          const statusRes = await authFetch(`${API_BASE}/scan/status/${job_id}?lang=${lang}`);
           if (!statusRes.ok) {
             clearInterval(intervalId);
             setLoading(false);
@@ -1646,7 +1678,7 @@ function AppInner() {
     setAnalysisError(null);
     setAnalysis(null);
     try {
-      const analyzeRes = await fetch(`${API_BASE}/analyze/${lastJobId}?lang=${lang}`, {
+      const analyzeRes = await authFetch(`${API_BASE}/analyze/${lastJobId}?lang=${lang}`, {
         method: "POST",
       });
       if (!analyzeRes.ok) {
@@ -1678,7 +1710,7 @@ function AppInner() {
     // separate AI analysis above.
     if (!lastJobId || !result) return;
     let cancelled = false;
-    fetch(`${API_BASE}/scan/status/${lastJobId}?lang=${lang}`)
+    authFetch(`${API_BASE}/scan/status/${lastJobId}?lang=${lang}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data && data.result) setResult(data.result);
@@ -1922,10 +1954,17 @@ function AppInner() {
   );
 }
 
+function Gate() {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <AppInner /> : <LoginPage />;
+}
+
 function App() {
   return (
     <LangProvider>
-      <AppInner />
+      <AuthProvider>
+        <Gate />
+      </AuthProvider>
     </LangProvider>
   );
 }

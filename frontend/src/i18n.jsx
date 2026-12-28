@@ -10,6 +10,16 @@ export const TRANSLATIONS = {
     new_scan: "New Scan",
     brand_name: "Sentinel",
 
+    login_title: "Sign in to Sentinel",
+    login_subtitle: "Enter the admin credentials to access the pentest console.",
+    login_username_label: "Username",
+    login_password_label: "Password",
+    login_submit: "Sign In",
+    login_submitting: "Signing in...",
+    login_error_generic: "Could not sign in. Please try again.",
+    login_error_invalid: "Incorrect username or password.",
+    logout: "Log Out",
+
     hero_title: "New Security Scan",
     hero_subtitle:
       "Enter a target for automated recon with Nmap, Sublist3r, Wappalyzer and Nuclei, plus AI-powered findings from Claude.",
@@ -247,6 +257,16 @@ export const TRANSLATIONS = {
     nav_settings: "Ayarlar",
     new_scan: "Yeni Tarama",
     brand_name: "Sentinel",
+
+    login_title: "Sentinel'e Giriş Yap",
+    login_subtitle: "Pentest konsoluna erişmek için admin bilgilerinizi girin.",
+    login_username_label: "Kullanıcı Adı",
+    login_password_label: "Şifre",
+    login_submit: "Giriş Yap",
+    login_submitting: "Giriş yapılıyor...",
+    login_error_generic: "Giriş yapılamadı. Lütfen tekrar deneyin.",
+    login_error_invalid: "Kullanıcı adı veya şifre hatalı.",
+    logout: "Çıkış Yap",
 
     hero_title: "Yeni Güvenlik Taraması",
     hero_subtitle:

@@ -3,8 +3,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from app.core.deps import get_current_user
 from app.rag.cve_lookup import NVD_API_KEY
 
 router = APIRouter(tags=["health"])
@@ -59,7 +60,7 @@ def _tool_status(binary: str, version_flag: str = "--version"):
     return {"installed": True, "path": path, "version": version}
 
 
-@router.get("/integrations")
+@router.get("/integrations", dependencies=[Depends(get_current_user)])
 def integrations_status(lang: str = Query("en", pattern="^(en|tr)$")):
     return {
         "nmap": _tool_status("nmap", "--version"),
