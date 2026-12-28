@@ -4,10 +4,8 @@ import threading
 import requests
 
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-NVD_API_KEY = os.environ.get("NVD_API_KEY")  # yoksa None - sorun degil, sadece yavas calisir
+NVD_API_KEY = os.environ.get("NVD_API_KEY")
 
-# Anahtarsiz: 30 saniyede 5 istek siniri -> istekler arasi min 6.5 saniye
-# Anahtarli: 30 saniyede 50 istek siniri -> istekler arasi min 0.7 saniye
 MIN_INTERVAL = 0.7 if NVD_API_KEY else 6.5
 
 _cache = {}
@@ -17,7 +15,6 @@ _rate_lock = threading.Lock()
 
 
 def _throttle():
-    """NVD'nin istek hizi limitine takilmamak icin istekler arasina bekleme koyar."""
     with _rate_lock:
         elapsed = time.time() - _last_request_time[0]
         if elapsed < MIN_INTERVAL:
@@ -26,10 +23,6 @@ def _throttle():
 
 
 def lookup_cve(cve_id: str) -> dict | None:
-    """
-    Tek bir CVE ID icin NVD'den resmi kayit ceker.
-    Hata olursa (ag, rate limit, bulunamadi) None doner - analiz akisini durdurmaz.
-    """
     cve_id = cve_id.upper().strip()
 
     with _cache_lock:
@@ -90,7 +83,6 @@ def lookup_cve(cve_id: str) -> dict | None:
         return result
 
     except Exception:
-        # Ag hatasi, timeout, parse hatasi vs. - sessizce atla, analiz devam etsin
         with _cache_lock:
             _cache[cve_id] = None
         return None

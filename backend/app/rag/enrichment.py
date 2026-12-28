@@ -3,12 +3,10 @@ import re
 
 CVE_PATTERN = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
 
-MAX_CVE_LOOKUPS = 5  # prompt'u sismesin ve NVD'ye asiri istek gitmesin diye ust sinir
+MAX_CVE_LOOKUPS = 5
 
 
 def extract_cve_ids(scan_data: dict) -> list[str]:
-    """Tarama sonucunun tamamini (Nmap --script vuln ciktisi, Nuclei template_id/tags dahil)
-    metne cevirip icinde gecen CVE ID'lerini bulur."""
     raw_text = json.dumps(scan_data, ensure_ascii=False)
     found = CVE_PATTERN.findall(raw_text)
     unique = []
@@ -20,9 +18,7 @@ def extract_cve_ids(scan_data: dict) -> list[str]:
 
 
 def enrich_with_cve_data(scan_data: dict) -> str:
-    """CVE ID'leri bulur, NVD'den resmi kayitlarini ceker, Claude'a eklenecek
-    okunabilir bir metin bloguna cevirir. Hicbir CVE bulunamazsa bos string doner."""
-    from app.rag.cve_lookup import lookup_cve  # dongusel import onlemek icin burada
+    from app.rag.cve_lookup import lookup_cve
 
     cve_ids = extract_cve_ids(scan_data)
     if not cve_ids:

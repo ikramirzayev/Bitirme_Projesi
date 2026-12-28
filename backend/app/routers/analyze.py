@@ -19,7 +19,6 @@ def analyze_job(job_id: str, db: Session = Depends(get_db)):
             raise HTTPException(status_code=400, detail="The scan hasn't finished yet; it can't be analyzed.")
         scan_result = job["result"]
     else:
-        # Bellekte yok (backend yeniden baslatilmis olabilir) - DB'den oku.
         record = crud.get_scan(db, job_id)
         if record is None:
             raise HTTPException(status_code=404, detail="This job_id was not found.")
@@ -36,7 +35,6 @@ def analyze_job(job_id: str, db: Session = Depends(get_db)):
         with scan_jobs_lock:
             scan_jobs[job_id]["analysis"] = analysis
 
-    # Kalici olarak DB'ye de yaz.
     crud.save_analysis(db, job_id, analysis)
 
     return analysis

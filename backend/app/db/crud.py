@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
-from app.db.models import ScanRecord
+from app.db.models import ScanRecord, AppSettings
 
 
 def create_scan(db: Session, job_id: str, target: str):
@@ -57,3 +57,33 @@ def get_previous_finished_scan(db: Session, target: str, exclude_job_id: str):
         .order_by(desc(ScanRecord.finished_at))
         .first()
     )
+
+
+def list_finished_scans_full(db: Session, limit: int = 300):
+    return (
+        db.query(ScanRecord)
+        .filter(ScanRecord.status == "finished")
+        .order_by(desc(ScanRecord.finished_at))
+        .limit(limit)
+        .all()
+    )
+
+
+def get_or_create_app_settings(db: Session) -> AppSettings:
+    record = db.query(AppSettings).filter(AppSettings.id == 1).first()
+    if record is None:
+        record = AppSettings(id=1)
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    return record
+
+
+def update_app_settings(db: Session, **fields) -> AppSettings:
+    record = get_or_create_app_settings(db)
+    for key, value in fields.items():
+        if value is not None:
+            setattr(record, key, value)
+    db.commit()
+    db.refresh(record)
+    return record

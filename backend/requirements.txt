@@ -10,3 +10,4 @@ dnspython
 requests
 sqlalchemy
 anthropic
+reportlab

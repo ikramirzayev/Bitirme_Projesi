@@ -1,3 +1,6 @@
+import fnmatch
+from urllib.parse import urlparse
+
 from app.rag.cve_lookup import lookup_cve
 from app.scanners.nuclei_scanner import run_nuclei
 
@@ -32,8 +35,8 @@ TOOLS = [
             "specific Nuclei tags. Use it when the data from the initial scan "
             "is insufficient or unclear and you want to dig deeper into a "
             "suspected vulnerability class (e.g. sqli, xss, exposed-panels, "
-            "takeover). Can ONLY be used against targets in the isolated test "
-            "environment (127.0.0.1/localhost)."
+            "takeover). Can ONLY be used against the exact target/scope this "
+            "scan was authorized for - never a different host."
         ),
         "input_schema": {
             "type": "object",
@@ -57,13 +60,38 @@ TOOLS = [
 ]
 
 
-def execute_tool(name: str, tool_input: dict) -> dict:
-    """Claude'un istedigi araci gercekten calistirir. Hata olursa programi
-    coekertmez, Claude'un okuyabilecegi bir hata mesaji doner.
+def is_target_authorized(url: str, meta: dict) -> bool:
+    normalized_url = url if "://" in url else f"http://{url}"
+    host = (urlparse(normalized_url).hostname or "").lower()
 
-    'neden' alani sadece arayuzde agent'in gerekcesini gostermek icin var -
-    gercek fonksiyonlar (lookup_cve, run_nuclei) bu parametreyi bilmiyor,
-    o yuzden gercek cagridan once ayikliyoruz."""
+    mode = (meta or {}).get("mode", "lab")
+    if mode != "real":
+        return host in ("127.0.0.1", "localhost")
+
+    if not (meta or {}).get("authorized"):
+        return False
+
+    scope = (meta or {}).get("scope") or {}
+    include = scope.get("include") or []
+    exclude = scope.get("exclude") or []
+
+    main_target = (meta or {}).get("target", "")
+    main_host = (urlparse(main_target if "://" in main_target else f"http://{main_target}").hostname or "").lower()
+
+    if include:
+        if not any(fnmatch.fnmatch(host, p) for p in include):
+            return False
+    elif main_host and not (host == main_host or host.endswith("." + main_host)):
+        return False
+
+    if exclude and any(fnmatch.fnmatch(host, p) for p in exclude):
+        return False
+
+    return True
+
+
+def execute_tool(name: str, tool_input: dict, meta: dict | None = None) -> dict:
+
     tool_input = dict(tool_input)
     tool_input.pop("neden", None)
 
@@ -76,14 +104,11 @@ def execute_tool(name: str, tool_input: dict) -> dict:
 
         if name == "run_targeted_nuclei_scan":
             target = tool_input.get("target", "")
-            if not (
-                target.startswith("http://127.0.0.1")
-                or target.startswith("http://localhost")
-            ):
+            if not is_target_authorized(target, meta):
                 return {
                     "error": (
                         "Security: additional scans can only be run against "
-                        "the isolated test environment (127.0.0.1/localhost)."
+                        "the target/scope this scan was authorized for."
                     )
                 }
             return run_nuclei(target, tags=tool_input.get("tags"))

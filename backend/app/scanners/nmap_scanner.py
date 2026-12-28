@@ -1,7 +1,9 @@
 import os
-import sys
+import uuid
 import subprocess
 import xml.etree.ElementTree as ET
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def parse_nmap_xml(xml_file):
@@ -41,32 +43,56 @@ def parse_nmap_xml(xml_file):
         "hosts": hosts_result,
     }
 
-
-# Uc derinlik profili - "filtreleme" ozelligi kapsaminda kullanici secebiliyor.
-# hizli: sadece port+durum, en az bilgi, en hizli
-# standart: + servis/versiyon tespiti (-sV)
-# derin: + script taramasi (-sC) ve bilinen zafiyet script'leri (--script vuln) - en yavas ama en detayli
-NMAP_PROFILES = {
-    "quick": ["-T4", "-p", "3000,8081"],
-    "standard": ["-sV", "-T4", "-p", "3000,8081"],
-    "deep": ["-sV", "--version-intensity", "9", "-sC", "--script", "vuln", "-T4", "-v", "-p", "3000,8081"],
+NMAP_FLAGS = {
+    "quick": ["-T4"],
+    "standard": ["-sV", "-T4"],
+    "deep": ["-sV", "--version-intensity", "9", "-sC", "--script", "vuln", "-T4", "-v"],
 }
 
 
-def run_nmap(target, profile="deep"):
-    args = NMAP_PROFILES.get(profile, NMAP_PROFILES["deep"])
-    result = subprocess.run(
-        ["nmap", *args, "-oX", "ciktimiz.xml", target],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
+def run_nmap(target, profile="deep", ports="3000,8081", top_ports=1000, host_timeout_sec=480):
+    args = NMAP_FLAGS.get(profile, NMAP_FLAGS["deep"])
+    output_file = os.path.join(CURRENT_DIR, f"nmap_output_{uuid.uuid4().hex}.xml")
+
+    cmd = ["nmap", *args]
+    if ports:
+        cmd += ["-p", ports]
+    else:
+        cmd += ["--top-ports", str(top_ports)]
+    cmd += ["--host-timeout", f"{host_timeout_sec}s"]
+    cmd += ["-oX", output_file, target]
+
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        if os.path.exists(output_file):
+            os.remove(output_file)
         return {
             "error": True,
-            "message": "Nmap calisirken bir hata olustu.",
+            "message": "The Nmap scan timed out.",
+            "stderr": "",
+        }
+
+    if result.returncode != 0:
+        if os.path.exists(output_file):
+            os.remove(output_file)
+        return {
+            "error": True,
+            "message": "An error occurred while running Nmap.",
             "stderr": result.stderr,
         }
-    return parse_nmap_xml("ciktimiz.xml")
+
+    try:
+        return parse_nmap_xml(output_file)
+    finally:
+        if os.path.exists(output_file):
+            os.remove(output_file)
+
 
 if __name__ == "__main__":
     import json

@@ -3,9 +3,17 @@ import threading
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-
-from app.scanners.orchestrator import run_full_recon
+from fastapi.responses import Response
+from app.reports.pdf_report import generate_scan_report_pdf
+from app.scanners.orchestrator import (
+    run_full_recon,
+    modules_for_mode,
+    ALLOWED_MODES,
+    ALLOWED_NMAP_PROFILES,
+    ALLOWED_NUCLEI_SEVERITIES,
+)
 from app.scanners.fark_motoru import hesapla_fark
+from app.agent.tools import is_target_authorized
 from app.db.database import SessionLocal, get_db
 from app.db import crud
 
@@ -20,11 +28,8 @@ class ScanRequest(BaseModel):
 scan_jobs = {}
 scan_jobs_lock = threading.Lock()
 
-MODULES = ["nmap", "nuclei_juice", "nuclei_dvwa", "subdomains", "tech_juice", "tech_dvwa"]
-
 
 def _run_scan_job(job_id, target, settings=None):
-    """Bu fonksiyon AYRI BIR THREAD icinde calisir, HTTP istegini bloklamaz."""
 
     def on_module_done(module_name):
         with scan_jobs_lock:
@@ -48,14 +53,88 @@ def _run_scan_job(job_id, target, settings=None):
         db.close()
 
 
+def _validate_settings(target: str, settings: dict) -> None:
+    mode = settings.get("mode", "lab")
+    if mode not in ALLOWED_MODES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid mode: '{mode}'. Must be one of {sorted(ALLOWED_MODES)}.",
+        )
+
+    if not target or not target.strip():
+        raise HTTPException(status_code=422, detail="'target' cannot be empty.")
+    if target.strip().startswith("-"):
+        raise HTTPException(
+            status_code=422,
+            detail="'target' cannot start with '-' (would be misread as a command-line flag by the scanning tools).",
+        )
+
+    nmap_profile = settings.get("nmap_profile")
+    if nmap_profile and nmap_profile not in ALLOWED_NMAP_PROFILES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid nmap_profile: '{nmap_profile}'. Must be one of {sorted(ALLOWED_NMAP_PROFILES)}.",
+        )
+
+    nuclei_severity = settings.get("nuclei_severity")
+    if nuclei_severity:
+        invalid = [s for s in nuclei_severity if s not in ALLOWED_NUCLEI_SEVERITIES]
+        if invalid:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Invalid nuclei_severity value(s): {invalid}. "
+                    f"Must be a subset of {sorted(ALLOWED_NUCLEI_SEVERITIES)}."
+                ),
+            )
+
+
+def _authorize_real_target(target: str, settings: dict) -> None:
+    if not settings.get("authorized"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "To scan a real target, you must confirm you are authorized "
+                "to test it (e.g. it's in a bug bounty program's scope, or "
+                "it's your own server)."
+            ),
+        )
+
+    meta = {
+        "mode": "real",
+        "target": target,
+        "scope": settings.get("scope") or {},
+        "authorized": True,
+    }
+    if not is_target_authorized(target, meta):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "The target is outside the scope you declared "
+                "(settings.scope.include/exclude). Add it to scope.include, "
+                "or leave scope empty if you intend to authorize the whole "
+                "target."
+            ),
+        )
+
+
 @router.post("/scan")
 def start_scan(request: ScanRequest, db: Session = Depends(get_db)):
+    settings = request.settings or {}
+    mode = settings.get("mode", "lab")
+
+    _validate_settings(request.target, settings)
+
+    if mode == "real":
+        _authorize_real_target(request.target, settings)
+
     job_id = str(uuid.uuid4())
+    modules = modules_for_mode(mode)
 
     with scan_jobs_lock:
         scan_jobs[job_id] = {
             "status": "running",
-            "progress": {m: "pending" for m in MODULES},
+            "progress": {m: "pending" for m in modules},
             "result": None,
         }
 
@@ -80,9 +159,11 @@ def get_scan_status(job_id: str, db: Session = Depends(get_db)):
         record = crud.get_scan(db, job_id)
         if record is None:
             raise HTTPException(status_code=404, detail="This job_id was not found.")
+        mode = (record.result or {}).get("_meta", {}).get("mode", "lab") if record.result else "lab"
+        modules = modules_for_mode(mode)
         return {
             "status": record.status,
-            "progress": {m: "done" for m in MODULES} if record.status == "finished" else {},
+            "progress": {m: "done" for m in modules} if record.status == "finished" else {},
             "percent": 100 if record.status == "finished" else 0,
             "result": record.result,
         }
@@ -101,7 +182,6 @@ def get_scan_status(job_id: str, db: Session = Depends(get_db)):
 
 @router.get("/scans")
 def get_scan_history(db: Session = Depends(get_db)):
-    """Gecmis taramalarin listesi (Hafta 9 - DB entegrasyonu)."""
     records = crud.list_scans(db)
     return [
         {
@@ -117,7 +197,6 @@ def get_scan_history(db: Session = Depends(get_db)):
 
 @router.get("/scans/{job_id}")
 def get_scan_detail(job_id: str, db: Session = Depends(get_db)):
-    """Belirli bir gecmis taramanin TAM detayi (sonuc + varsa AI analizi)."""
     record = crud.get_scan(db, job_id)
     if record is None:
         raise HTTPException(status_code=404, detail="This job_id was not found.")
@@ -131,3 +210,22 @@ def get_scan_detail(job_id: str, db: Session = Depends(get_db)):
         "result": record.result,
         "analysis": record.analysis,
     }
+@router.get("/scans/{job_id}/report.pdf")
+def get_scan_report_pdf(job_id: str, db: Session = Depends(get_db)):
+    record = crud.get_scan(db, job_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="This job_id was not found.")
+    if record.status != "finished":
+        raise HTTPException(status_code=400, detail="The scan hasn't finished yet; a report can't be generated.")
+
+    app_settings = crud.get_or_create_app_settings(db)
+    branding = {
+        "company_name": app_settings.report_company_name,
+        "prepared_by": app_settings.report_prepared_by,
+    }
+    pdf_bytes = generate_scan_report_pdf(record, branding=branding)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="scan_report_{job_id[:8]}.pdf"'},
+    )

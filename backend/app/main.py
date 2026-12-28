@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import ALLOWED_ORIGINS, APP_TITLE, APP_VERSION
-from app.routers import health, scan , analyze
+from app.routers import health, scan, analyze, vulnerabilities, settings
 from app.db.database import Base, engine
 from app.db import models
 
@@ -24,3 +24,5 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(scan.router)
 app.include_router(analyze.router)
+app.include_router(vulnerabilities.router)
+app.include_router(settings.router)
