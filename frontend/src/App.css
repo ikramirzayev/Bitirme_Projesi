@@ -120,6 +120,39 @@ body {
   gap: 1rem;
 }
 
+.lang-toggle {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border-radius: 4px;
+  border: 1px solid var(--sn-border, rgba(255, 255, 255, 0.12));
+  overflow: hidden;
+}
+
+.lang-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 0.7rem;
+  background: transparent;
+  color: var(--sn-text-faint);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: none;
+  cursor: pointer;
+}
+
+.lang-toggle-btn + .lang-toggle-btn {
+  border-left: 1px solid var(--sn-border, rgba(255, 255, 255, 0.12));
+}
+
+.lang-toggle-btn.active {
+  background: var(--sn-accent-strong);
+  color: var(--sn-accent-ink-2);
+}
+
 .sentinel-new-scan-btn {
   display: flex;
   align-items: center;

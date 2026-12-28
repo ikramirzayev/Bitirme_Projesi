@@ -7,44 +7,40 @@ import iconTarget from "./assets/figma/icon-target.svg";
 import iconCheck from "./assets/figma/icon-check.svg";
 import iconClock from "./assets/figma/icon-clock.svg";
 import iconTag from "./assets/figma/icon-tag.svg";
+import { LangProvider, useLang } from "./i18n.jsx";
 
 const API_BASE = "http://localhost:8000";
 
-const BAGLANTI_HATASI_MESAJI =
-  "Could not reach the backend. Make sure the server (uvicorn) is running and try again.";
-
-function kullaniciyaGosterilecekHata(err) {
+function kullaniciyaGosterilecekHata(err, t) {
   if (err instanceof TypeError) {
-    return BAGLANTI_HATASI_MESAJI;
+    return t("could_not_reach_backend");
   }
-  return err.message || BAGLANTI_HATASI_MESAJI;
+  return err.message || t("could_not_reach_backend");
 }
 
-const LAB_MODULE_LABELS = {
-  nmap: "Nmap Port Scan",
-  subdomains: "Subdomain Scan (Sublist3r)",
-  tech_juice: "Technology Detection - Juice Shop",
-  tech_dvwa: "Technology Detection - DVWA",
-  nuclei_juice: "Vulnerability Scan - Juice Shop (Nuclei)",
-  nuclei_dvwa: "Vulnerability Scan - DVWA (Nuclei)",
-  kesh1fg_juice: "Path Discovery - Juice Shop (kesh1fg)",
-  kesh1fg_dvwa: "Path Discovery - DVWA (kesh1fg)",
+const LAB_MODULE_TKEYS = {
+  nmap: "mod_nmap",
+  subdomains: "mod_subdomains",
+  tech_juice: "mod_tech_juice",
+  tech_dvwa: "mod_tech_dvwa",
+  nuclei_juice: "mod_nuclei_juice",
+  nuclei_dvwa: "mod_nuclei_dvwa",
+  kesh1fg_juice: "mod_kesh1fg_juice",
+  kesh1fg_dvwa: "mod_kesh1fg_dvwa",
 };
 
-const REAL_MODULE_LABELS = {
-  nmap: "Nmap Port Scan",
-  subdomains: "Subdomain Scan (Sublist3r)",
-  tech_target: "Technology Detection",
-  nuclei_target: "Vulnerability Scan (Nuclei)",
-  kesh1fg_target: "Path Discovery (kesh1fg)",
+const REAL_MODULE_TKEYS = {
+  nmap: "mod_nmap",
+  subdomains: "mod_subdomains",
+  tech_target: "mod_tech_target",
+  nuclei_target: "mod_nuclei_target",
+  kesh1fg_target: "mod_kesh1fg_target",
 };
 
-const MODULE_LABELS_BY_MODE = {
-  lab: LAB_MODULE_LABELS,
-  real: REAL_MODULE_LABELS,
+const MODULE_TKEYS_BY_MODE = {
+  lab: LAB_MODULE_TKEYS,
+  real: REAL_MODULE_TKEYS,
 };
-
-const MODULE_LABELS = LAB_MODULE_LABELS;
 
 function riskEtiketiEn(seviye) {
   const s = (seviye || "").toLowerCase();
@@ -74,11 +70,11 @@ function severityRengi(sev) {
   return "risk-bilinmiyor";
 }
 
-function durumTr(durum) {
+function durumEtiketi(durum, t) {
   const s = (durum || "").toLowerCase();
-  if (s === "open") return "Open";
-  if (s === "closed") return "Closed";
-  if (s === "filtered") return "Filtered";
+  if (s === "open") return t("state_open");
+  if (s === "closed") return t("state_closed");
+  if (s === "filtered") return t("state_filtered");
   return durum;
 }
 
@@ -135,6 +131,7 @@ function countNucleiFindings(result) {
 }
 
 function NucleiFindings({ title, data }) {
+  const { t } = useLang();
   if (!data) return null;
   if (data.error) {
     return (
@@ -148,9 +145,7 @@ function NucleiFindings({ title, data }) {
     return (
       <div className="sub-section">
         <h3>{title}</h3>
-        <p className="muted">
-          {data.message || "Nuclei was skipped for this scan - no findings to show."}
-        </p>
+        <p className="muted">{data.message || t("nuclei_skipped_default")}</p>
       </div>
     );
   }
@@ -161,7 +156,7 @@ function NucleiFindings({ title, data }) {
     <div className="sub-section">
       <h3>{title}</h3>
       {data.count === 0 ? (
-        <p className="muted">No findings.</p>
+        <p className="muted">{t("no_findings")}</p>
       ) : (
         <div className="finding-list">
           {sorted.map((f, i) => (
@@ -187,16 +182,14 @@ function NucleiFindings({ title, data }) {
 }
 
 function FarkMotoruPanel({ data }) {
+  const { t } = useLang();
   if (data === undefined) return null;
 
   if (data === null) {
     return (
       <div className="results result-section">
-        <h2>Diff Engine (Change Analysis)</h2>
-        <p className="muted">
-          No previously completed scan was found for this target - no comparison could be made.
-          The next scan will be compared against this one.
-        </p>
+        <h2>{t("diff_engine_title")}</h2>
+        <p className="muted">{t("diff_no_previous")}</p>
       </div>
     );
   }
@@ -219,23 +212,23 @@ function FarkMotoruPanel({ data }) {
 
   return (
     <div className="results result-section">
-      <h2>Diff Engine (Change Analysis)</h2>
-      <p className="muted">This scan is being compared against the previous scan of the same target.</p>
+      <h2>{t("diff_engine_title")}</h2>
+      <p className="muted">{t("diff_comparing")}</p>
 
       <div className="sub-section">
-        <h3>Nmap Ports</h3>
+        <h3>{t("nmap_ports_title")}</h3>
         {data.nmap.yeni_acilan_portlar.length === 0 && data.nmap.kapanan_portlar.length === 0 ? (
-          <p className="muted">No change in port status.</p>
+          <p className="muted">{t("no_port_change")}</p>
         ) : (
           <>
             {data.nmap.yeni_acilan_portlar.length > 0 && (
               <p className="fark-yeni">
-                Newly opened ports: {data.nmap.yeni_acilan_portlar.join(", ")}
+                {t("newly_opened_ports")} {data.nmap.yeni_acilan_portlar.join(", ")}
               </p>
             )}
             {data.nmap.kapanan_portlar.length > 0 && (
               <p className="fark-giderilen">
-                Closed ports: {data.nmap.kapanan_portlar.join(", ")}
+                {t("closed_ports")} {data.nmap.kapanan_portlar.join(", ")}
               </p>
             )}
           </>
@@ -244,17 +237,15 @@ function FarkMotoruPanel({ data }) {
 
       {nucleiBolumleri.map(({ baslik, fark }) => (
         <div className="sub-section" key={baslik}>
-          <h3>Nuclei - {baslik}</h3>
+          <h3>{t("nuclei_section_title")} {baslik}</h3>
           {!fark || (fark.yeni_bulgular.length === 0 && fark.giderilen_bulgular.length === 0) ? (
-            <p className="muted">
-              No change in findings ({fark?.degismeyen_sayisi ?? 0} findings unchanged).
-            </p>
+            <p className="muted">{t("no_finding_change", { n: fark?.degismeyen_sayisi ?? 0 })}</p>
           ) : (
             <>
               {fark.yeni_bulgular.length > 0 && (
                 <div className="fark-liste">
                   <p className="fark-liste-baslik fark-yeni">
-                    New findings ({fark.yeni_bulgular.length})
+                    {t("new_findings", { n: fark.yeni_bulgular.length })}
                   </p>
                   {fark.yeni_bulgular.map((b, i) => (
                     <p key={i} className="fark-liste-item">{b.name || b.template_id}</p>
@@ -264,7 +255,7 @@ function FarkMotoruPanel({ data }) {
               {fark.giderilen_bulgular.length > 0 && (
                 <div className="fark-liste">
                   <p className="fark-liste-baslik fark-giderilen">
-                    Findings no longer present ({fark.giderilen_bulgular.length})
+                    {t("findings_no_longer_present", { n: fark.giderilen_bulgular.length })}
                   </p>
                   {fark.giderilen_bulgular.map((b, i) => (
                     <p key={i} className="fark-liste-item">{b.name || b.template_id}</p>
@@ -278,17 +269,15 @@ function FarkMotoruPanel({ data }) {
 
       {keshBolumleri.map(({ baslik, fark }) => (
         <div className="sub-section" key={`kesh-${baslik}`}>
-          <h3>Path Discovery (kesh1fg) - {baslik}</h3>
+          <h3>{t("path_discovery_diff_title")} {baslik}</h3>
           {!fark || (fark.yeni_bulgular.length === 0 && fark.giderilen_bulgular.length === 0) ? (
-            <p className="muted">
-              No change in discovered paths ({fark?.degismeyen_sayisi ?? 0} unchanged).
-            </p>
+            <p className="muted">{t("no_path_change", { n: fark?.degismeyen_sayisi ?? 0 })}</p>
           ) : (
             <>
               {fark.yeni_bulgular.length > 0 && (
                 <div className="fark-liste">
                   <p className="fark-liste-baslik fark-yeni">
-                    New paths ({fark.yeni_bulgular.length})
+                    {t("new_paths", { n: fark.yeni_bulgular.length })}
                   </p>
                   {fark.yeni_bulgular.map((b, i) => (
                     <p key={i} className="fark-liste-item">
@@ -300,7 +289,7 @@ function FarkMotoruPanel({ data }) {
               {fark.giderilen_bulgular.length > 0 && (
                 <div className="fark-liste">
                   <p className="fark-liste-baslik fark-giderilen">
-                    Paths no longer present ({fark.giderilen_bulgular.length})
+                    {t("paths_no_longer_present", { n: fark.giderilen_bulgular.length })}
                   </p>
                   {fark.giderilen_bulgular.map((b, i) => (
                     <p key={i} className="fark-liste-item">
@@ -315,40 +304,35 @@ function FarkMotoruPanel({ data }) {
       ))}
 
       <div className="sub-section">
-        <h3>Subdomains</h3>
+        <h3>{t("subdomains_diff_title")}</h3>
         <p className="muted">
-          Newly seen: {data.subdomains.yeni_subdomainler.length} ·{" "}
-          No longer seen: {data.subdomains.kaybolan_subdomainler.length} ·{" "}
-          Unchanged: {data.subdomains.degismeyen_sayisi}
+          {t("newly_seen")} {data.subdomains.yeni_subdomainler.length} ·{" "}
+          {t("no_longer_seen")} {data.subdomains.kaybolan_subdomainler.length} ·{" "}
+          {t("unchanged")} {data.subdomains.degismeyen_sayisi}
         </p>
       </div>
     </div>
   );
 }
 
-const TOOL_TITLES = {
-  lookup_cve: "CVE Lookup (NVD)",
-  run_targeted_nuclei_scan: "Targeted Vulnerability Scan (Nuclei)",
+const TOOL_TITLE_TKEYS = {
+  lookup_cve: "tool_title_cve_lookup",
+  run_targeted_nuclei_scan: "tool_title_targeted_nuclei",
 };
 
 function AgentKararSureci({ steps }) {
+  const { t } = useLang();
   if (!steps || steps.length === 0) {
-    return (
-      <p className="muted">
-        The agent reviewed the initial scan results directly and did not need to run any
-        additional investigative tool calls (such as CVE lookups or targeted re-scans) to reach
-        its conclusions.
-      </p>
-    );
+    return <p className="muted">{t("agent_no_steps")}</p>;
   }
   return (
     <div className="timeline">
       {steps.map((s, i) => {
         const title =
-          TOOL_TITLES[s.arac] ||
+          (s.arac && TOOL_TITLE_TKEYS[s.arac] ? t(TOOL_TITLE_TKEYS[s.arac]) : null) ||
           (s.arac
             ? s.arac.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
-            : `Step ${s.adim}`);
+            : t("step_label", { n: s.adim }));
         const isLast = i === steps.length - 1;
         return (
           <div className="timeline-step" key={i}>
@@ -358,14 +342,14 @@ function AgentKararSureci({ steps }) {
             </div>
             <div className="timeline-cols">
               <div className="timeline-col">
-                <div className="timeline-col-label">Agent Reasoning</div>
+                <div className="timeline-col-label">{t("agent_reasoning")}</div>
                 <div className="timeline-col-value">
                   {s.girdi_metni}
                   {s.neden ? ` — ${s.neden}` : ""}
                 </div>
               </div>
               <div className="timeline-col">
-                <div className="timeline-col-label">Result Summary</div>
+                <div className="timeline-col-label">{t("result_summary")}</div>
                 <div className="timeline-col-value">{s.sonuc_metni}</div>
               </div>
             </div>
@@ -377,20 +361,21 @@ function AgentKararSureci({ steps }) {
 }
 
 function TechList({ data, label }) {
+  const { t } = useLang();
   return (
     <div className="sub-section" style={{ marginTop: label ? undefined : 0 }}>
       {label && <h3>{label}</h3>}
       {data?.error ? (
         <p className="status error">{data.message}</p>
       ) : (data?.technologies || []).length === 0 ? (
-        <p className="muted">No technology detected.</p>
+        <p className="muted">{t("no_technology")}</p>
       ) : (
         <div className="tech-chip-row">
-          {data.technologies.map((t, i) => (
+          {data.technologies.map((tech, i) => (
             <span className="tech-chip" key={i}>
               <span className="tech-chip-dot" />
-              {t.technology}
-              {t.versions && t.versions.length > 0 ? ` ${t.versions.join(", ")}` : ""}
+              {tech.technology}
+              {tech.versions && tech.versions.length > 0 ? ` ${tech.versions.join(", ")}` : ""}
             </span>
           ))}
         </div>
@@ -400,6 +385,7 @@ function TechList({ data, label }) {
 }
 
 function PathList({ data, label }) {
+  const { t } = useLang();
   const found = data?.found || [];
   return (
     <div className="sub-section" style={{ marginTop: label ? undefined : 0 }}>
@@ -407,7 +393,7 @@ function PathList({ data, label }) {
       {data?.error ? (
         <p className="status error">{data.message}</p>
       ) : found.length === 0 ? (
-        <p className="muted">No hidden paths were found.</p>
+        <p className="muted">{t("no_hidden_paths")}</p>
       ) : (
         <>
           {found.map((p, i) => (
@@ -441,11 +427,12 @@ function getField(obj, keys) {
 }
 
 function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
+  const { t } = useLang();
   if (!result)
     return null;
 
   const mode = result._meta?.mode || "lab";
-  const realTargetLabel = result._meta?.target || "Target";
+  const realTargetLabel = result._meta?.target || t("target_label");
 
   const allSubdomains = result.subdomains?.subdomains || [];
   const visibleSubdomains = subdomainsExpanded
@@ -457,9 +444,9 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
   return (
     <>
       <div className="results result-section">
-        <h2>Port Discovery &amp; Services</h2>
+        <h2>{t("port_discovery_title")}</h2>
         <p className="bento-card-desc" style={{ marginBottom: "0.8rem" }}>
-          Discovered listening endpoints detected via the port scan.
+          {t("port_discovery_desc")}
         </p>
         {result.nmap?.error ? (
           <p className="status error">{result.nmap.message}</p>
@@ -468,10 +455,10 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
             <table className="host-card">
               <thead>
                 <tr>
-                  <th>Port</th>
-                  <th>Status</th>
-                  <th>Service</th>
-                  <th>Details</th>
+                  <th>{t("th_port")}</th>
+                  <th>{t("th_status")}</th>
+                  <th>{t("th_service")}</th>
+                  <th>{t("th_details")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -483,7 +470,7 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
                       <td>{getField(p, ["port", "Port"])}</td>
                       <td>
                         <span className={`status-dot ${isOpen ? "is-open" : ""}`} />
-                        {durumTr(stateRaw)}
+                        {durumEtiketi(stateRaw, t)}
                       </td>
                       <td>{getField(p, ["service", "servis", "Servis"])}</td>
                       <td>
@@ -498,7 +485,7 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
             </table>
             {nmapPorts.length === 0 && (
               <>
-                <p className="muted">No port data found, or the field names don't match.</p>
+                <p className="muted">{t("no_port_data")}</p>
                 <pre className="debug-dump">
                   {JSON.stringify(result.nmap, null, 2)}
                 </pre>
@@ -511,16 +498,16 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
       <div className="bento-grid">
         <div className="bento-card">
           <div className="bento-card-header">
-            <h2>Discovered Subdomains</h2>
+            <h2>{t("discovered_subdomains")}</h2>
             <span className="bento-card-count">
-              {visibleSubdomains.length} of {allSubdomains.length} visible
+              {t("of_visible", { n: visibleSubdomains.length, m: allSubdomains.length })}
             </span>
           </div>
-          <p className="bento-card-desc">DNS record correlation mapped to this host instance.</p>
+          <p className="bento-card-desc">{t("dns_correlation_desc")}</p>
           {result.subdomains?.error ? (
             <p className="status error">{result.subdomains.message}</p>
           ) : allSubdomains.length === 0 ? (
-            <p className="muted">No subdomains were found.</p>
+            <p className="muted">{t("no_subdomains")}</p>
           ) : (
             <>
               {visibleSubdomains.map((s, i) => (
@@ -531,8 +518,8 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
               {allSubdomains.length > 3 && (
                 <button className="detail-btn" onClick={onToggleSubdomains}>
                   {subdomainsExpanded
-                    ? "Show Less"
-                    : `Show all ${allSubdomains.length} subdomains`}
+                    ? t("show_less")
+                    : t("show_all_subdomains", { n: allSubdomains.length })}
                 </button>
               )}
               {result.subdomains?.note && <p className="note">{result.subdomains.note}</p>}
@@ -542,11 +529,9 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
 
         <div className="bento-card">
           <div className="bento-card-header">
-            <h2>Technology Stack</h2>
+            <h2>{t("technology_stack")}</h2>
           </div>
-          <p className="bento-card-desc">
-            Signatures verified against passive runtime fingerprinting.
-          </p>
+          <p className="bento-card-desc">{t("tech_stack_desc")}</p>
           {mode === "real" ? (
             <>
               <TechList data={result.technologies?.target} label={realTargetLabel} />
@@ -564,11 +549,9 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
 
         <div className="bento-card">
           <div className="bento-card-header">
-            <h2>Discovered Paths</h2>
+            <h2>{t("discovered_paths")}</h2>
           </div>
-          <p className="bento-card-desc">
-            Hidden directories/files found via baseline-calibrated path probing (kesh1fg).
-          </p>
+          <p className="bento-card-desc">{t("discovered_paths_desc")}</p>
           {mode === "real" ? (
             <>
               <PathList data={result.kesh1fg?.target} label={realTargetLabel} />
@@ -586,9 +569,9 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
       </div>
 
       <div className="results result-section">
-        <h2>Security Findings</h2>
+        <h2>{t("security_findings")}</h2>
         <p className="bento-card-desc" style={{ marginBottom: "0.8rem" }}>
-          Automated template rule evaluations, ordered by priority.
+          {t("security_findings_desc")}
         </p>
         {mode === "real" ? (
           <>
@@ -618,6 +601,7 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
 }
 
 function AnalysisPanel({ analysis, meta }) {
+  const { t } = useLang();
   const [openFindings, setOpenFindings] = useState({});
 
   function toggleFinding(i) {
@@ -636,37 +620,37 @@ function AnalysisPanel({ analysis, meta }) {
   return (
     <div className="results result-section ai-analysis">
       <div className={`risk-badge ${riskRengi(analysis.genel_risk_seviyesi)}`}>
-        {riskEtiketiEn(analysis.genel_risk_seviyesi)} Risk Detected
+        {riskEtiketiEn(analysis.genel_risk_seviyesi)} {t("risk_detected_suffix")}
       </div>
-      <h2 className="ai-analysis-title">Intelligence &amp; Executive Summary</h2>
+      <h2 className="ai-analysis-title">{t("intelligence_title")}</h2>
       <p className="ai-summary">{analysis.ozet}</p>
 
       <div className="stat-tile-row">
         <div className="stat-tile">
-          <span className="stat-tile-label">Host Endpoint</span>
+          <span className="stat-tile-label">{t("host_endpoint")}</span>
           <span className="stat-tile-value" style={{ fontSize: "0.95rem" }}>
             {meta?.target || "-"}
           </span>
         </div>
         <div className="stat-tile">
-          <span className="stat-tile-label">Primary Concern</span>
+          <span className="stat-tile-label">{t("primary_concern")}</span>
           <span className="stat-tile-value" style={{ fontSize: "0.95rem" }}>
-            {topFinding ? topFinding.baslik : "None identified"}
+            {topFinding ? topFinding.baslik : t("none_identified")}
           </span>
         </div>
         <div className="stat-tile">
-          <span className="stat-tile-label">Findings Reviewed</span>
+          <span className="stat-tile-label">{t("findings_reviewed")}</span>
           <span className="stat-tile-value">{meta?.findingsCount ?? bulgular.length}</span>
         </div>
         <div className="stat-tile">
-          <span className="stat-tile-label">Analysis Duration</span>
+          <span className="stat-tile-label">{t("analysis_duration")}</span>
           <span className="stat-tile-value">{meta?.durationLabel || "-"}</span>
         </div>
       </div>
 
       {actionable.length > 0 && (
         <div className="sub-section">
-          <h3>Prioritized Remediation Actions</h3>
+          <h3>{t("prioritized_actions")}</h3>
           <div className="remediation-grid">
             {actionable.map((b, i) => (
               <div className="remediation-item" key={i}>
@@ -682,15 +666,15 @@ function AnalysisPanel({ analysis, meta }) {
       )}
 
       <div className="sub-section agent-steps-section">
-        <h3>Agent Decision Process</h3>
+        <h3>{t("agent_decision_process")}</h3>
         <p className="muted" style={{ marginTop: "-0.3rem" }}>
-          A step-by-step trace of how the agent investigated the target and made decisions.
+          {t("agent_decision_desc")}
         </p>
         <AgentKararSureci steps={analysis.agent_karar_sureci} />
       </div>
 
       <div className="sub-section">
-        <h3>Detailed Findings</h3>
+        <h3>{t("detailed_findings")}</h3>
         {sortedBulgular.length > 0 ? (
           sortedBulgular.map((b, i) => (
             <div key={i} className={`finding-card ${cardAccent(b.risk_seviyesi)}`}>
@@ -706,22 +690,22 @@ function AnalysisPanel({ analysis, meta }) {
                 className="finding-detail-toggle"
                 onClick={() => toggleFinding(i)}
               >
-                {openFindings[i] ? "Hide Details ▾" : "View Details ▸"}
+                {openFindings[i] ? t("hide_details") : t("view_details")}
               </button>
               {openFindings[i] && (
                 <>
                   <p className="finding-why">
-                    <b>Why it matters:</b> {b.neden_onemli}
+                    <b>{t("why_it_matters")}</b> {b.neden_onemli}
                   </p>
                   <p className="finding-action">
-                    <b>Recommended action:</b> {b.onerilen_aksiyon}
+                    <b>{t("recommended_action")}</b> {b.onerilen_aksiyon}
                   </p>
                 </>
               )}
             </div>
           ))
         ) : (
-          <p className="muted">No significant findings were reported.</p>
+          <p className="muted">{t("no_significant_findings")}</p>
         )}
       </div>
     </div>
@@ -729,6 +713,7 @@ function AnalysisPanel({ analysis, meta }) {
 }
 
 function ScanHistoryPanel() {
+  const { t, lang } = useLang();
   const [scans, setScans] = useState([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState(null);
@@ -754,14 +739,14 @@ function ScanHistoryPanel() {
       setListError(null);
       try {
         const res = await fetch(`${API_BASE}/scans`);
-        if (!res.ok) throw new Error("Could not load scan history.");
+        if (!res.ok) throw new Error(t("could_not_load_history"));
         const data = await res.json();
         const sorted = [...data].sort(
           (a, b) => new Date(b.created_at) - new Date(a.created_at)
         );
         if (!cancelled) setScans(sorted);
       } catch (err) {
-        if (!cancelled) setListError(kullaniciyaGosterilecekHata(err));
+        if (!cancelled) setListError(kullaniciyaGosterilecekHata(err, t));
       } finally {
         if (!cancelled) setListLoading(false);
       }
@@ -771,6 +756,7 @@ function ScanHistoryPanel() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function viewDetail(jobId) {
@@ -783,12 +769,12 @@ function ScanHistoryPanel() {
       const res = await fetch(`${API_BASE}/scans/${jobId}`);
       if (!res.ok) {
         const errBody = await res.json();
-        throw new Error(errBody.detail || "Could not load scan detail.");
+        throw new Error(errBody.detail || t("could_not_load_detail"));
       }
       const data = await res.json();
       setDetail(data);
     } catch (err) {
-      setDetailError(kullaniciyaGosterilecekHata(err));
+      setDetailError(kullaniciyaGosterilecekHata(err, t));
     } finally {
       setDetailLoading(false);
     }
@@ -803,23 +789,23 @@ function ScanHistoryPanel() {
   return (
     <section className="history-wrap">
       <div className="results result-section">
-        <h2>Scan History</h2>
+        <h2>{t("scan_history_title")}</h2>
 
-        {listLoading && <p className="muted">Loading scan history...</p>}
+        {listLoading && <p className="muted">{t("loading_history")}</p>}
         {listError && <p className="status error">{listError}</p>}
 
         {!listLoading && !listError && (
           scans.length === 0 ? (
-            <p className="muted">No scans yet.</p>
+            <p className="muted">{t("no_scans_yet")}</p>
           ) : (
             <table className="host-card history-table">
               <thead>
                 <tr>
-                  <th>Target</th>
-                  <th>Status</th>
-                  <th>Created At</th>
-                  <th>Finished At</th>
-                  <th>Job ID</th>
+                  <th>{t("th_target")}</th>
+                  <th>{t("th_status")}</th>
+                  <th>{t("th_created")}</th>
+                  <th>{t("th_finished")}</th>
+                  <th>{t("th_jobid")}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -842,15 +828,25 @@ function ScanHistoryPanel() {
                           onClick={() => viewDetail(s.job_id)}
                           disabled={detailLoading && selectedJobId === s.job_id}
                         >
-                          {detailLoading && selectedJobId === s.job_id ? "Loading..." : "View"}
+                          {detailLoading && selectedJobId === s.job_id
+                            ? t("loading_btn")
+                            : t("view_btn")}
                         </button>
                         {s.status === "finished" && (
-                          <a
-                            className="detail-btn"
-                            href={`${API_BASE}/scans/${s.job_id}/report.pdf`}
-                          >
-                            PDF
-                          </a>
+                          <>
+                            <a
+                              className="detail-btn"
+                              href={`${API_BASE}/scans/${s.job_id}/report.pdf?lang=en`}
+                            >
+                              {t("pdf_btn")} (EN)
+                            </a>
+                            <a
+                              className="detail-btn"
+                              href={`${API_BASE}/scans/${s.job_id}/report.pdf?lang=tr`}
+                            >
+                              {t("pdf_btn")} (TR)
+                            </a>
+                          </>
                         )}
                       </div>
                     </td>
@@ -866,7 +862,7 @@ function ScanHistoryPanel() {
         <div ref={detailRef}>
           {detailLoading && (
             <div className="results result-section">
-              <p className="muted">Loading...</p>
+              <p className="muted">{t("loading")}</p>
             </div>
           )}
           {detailError && (
@@ -887,7 +883,7 @@ function ScanHistoryPanel() {
                   (new Date(detail.finished_at) - new Date(detail.created_at)) / 1000
                 )
               );
-              durationLabel = formatElapsed(secs);
+              durationLabel = formatElapsed(secs, lang);
             }
             return (
               <>
@@ -900,27 +896,34 @@ function ScanHistoryPanel() {
                     <h1 className="scan-hero-title">{detail.target}</h1>
                     <p className="scan-hero-subtitle">
                       {detail.finished_at && detail.created_at
-                        ? `Audit completed in ${durationLabel}`
-                        : `Status: ${detail.status}`}
-                      {" • Automated reconnaissance profile"}
+                        ? t("audit_completed_in", { dur: durationLabel })
+                        : `${t("status_colon")} ${detail.status}`}
+                      {" • "}
+                      {t("automated_recon_profile")}
                     </p>
                     <div className="scan-hero-meta">
                       <span>{formatDateTime(detail.created_at)}</span>
                       <span>
-                        {portCount} open port{portCount === 1 ? "" : "s"} • {subCount}{" "}
-                        subdomain{subCount === 1 ? "" : "s"}
+                        {portCount} {t("open_ports_suffix", { plural: portCount === 1 ? "" : "s" })} •{" "}
+                        {subCount} {t("subdomains_suffix", { plural: subCount === 1 ? "" : "s" })}
                       </span>
                     </div>
                   </div>
                   <div className="scan-hero-actions">
                     <a
                       className="btn-secondary"
-                      href={`${API_BASE}/scans/${selectedJobId}/report.pdf`}
+                      href={`${API_BASE}/scans/${selectedJobId}/report.pdf?lang=en`}
                     >
-                      Export PDF
+                      {t("export_pdf")} (EN)
+                    </a>
+                    <a
+                      className="btn-secondary"
+                      href={`${API_BASE}/scans/${selectedJobId}/report.pdf?lang=tr`}
+                    >
+                      {t("export_pdf")} (TR)
                     </a>
                     <button type="button" className="btn-secondary" onClick={closeDetail}>
-                      Close
+                      {t("close_btn")}
                     </button>
                   </div>
                 </div>
@@ -944,6 +947,7 @@ function ScanHistoryPanel() {
 }
 
 function VulnerabilitiesPanel() {
+  const { t } = useLang();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -957,11 +961,11 @@ function VulnerabilitiesPanel() {
       setError(null);
       try {
         const res = await fetch(`${API_BASE}/vulnerabilities`);
-        if (!res.ok) throw new Error("Could not load vulnerabilities.");
+        if (!res.ok) throw new Error(t("could_not_load_vulns"));
         const json = await res.json();
         if (!cancelled) setData(json);
       } catch (err) {
-        if (!cancelled) setError(kullaniciyaGosterilecekHata(err));
+        if (!cancelled) setError(kullaniciyaGosterilecekHata(err, t));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -970,6 +974,7 @@ function VulnerabilitiesPanel() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const findings = (data?.findings || []).filter((f) => {
@@ -984,16 +989,14 @@ function VulnerabilitiesPanel() {
   return (
     <section className="history-wrap">
       <div className="results result-section">
-        <h2>Vulnerabilities</h2>
-        <p className="muted">
-          Aggregated Nuclei findings across every completed scan (lab and real-target alike).
-        </p>
+        <h2>{t("vulnerabilities_title")}</h2>
+        <p className="muted">{t("vulnerabilities_desc")}</p>
 
         <div className="panel-filters">
           <input
             type="text"
             className="settings-input"
-            placeholder="Search by name, target or CVE..."
+            placeholder={t("search_placeholder")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -1002,25 +1005,25 @@ function VulnerabilitiesPanel() {
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
           >
-            <option value="all">All severities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="info">Info</option>
-            <option value="unknown">Unknown</option>
+            <option value="all">{t("all_severities")}</option>
+            <option value="critical">{t("critical")}</option>
+            <option value="high">{t("high")}</option>
+            <option value="medium">{t("medium")}</option>
+            <option value="low">{t("low")}</option>
+            <option value="info">{t("info")}</option>
+            <option value="unknown">{t("unknown")}</option>
           </select>
         </div>
 
-        {loading && <p className="muted">Loading...</p>}
+        {loading && <p className="muted">{t("loading")}</p>}
         {error && <p className="status error">{error}</p>}
 
         {!loading && !error && (
           findings.length === 0 ? (
             <p className="muted">
               {data && data.count === 0
-                ? "No findings yet - run a scan first."
-                : "No findings match the current filter."}
+                ? t("no_findings_yet_run_scan")
+                : t("no_findings_match_filter")}
             </p>
           ) : (
             <div className="finding-list">
@@ -1050,6 +1053,7 @@ function VulnerabilitiesPanel() {
 }
 
 function IntegrationsPanel() {
+  const { t } = useLang();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1061,11 +1065,11 @@ function IntegrationsPanel() {
       setError(null);
       try {
         const res = await fetch(`${API_BASE}/integrations`);
-        if (!res.ok) throw new Error("Could not load integration status.");
+        if (!res.ok) throw new Error(t("could_not_load_integrations"));
         const json = await res.json();
         if (!cancelled) setData(json);
       } catch (err) {
-        if (!cancelled) setError(kullaniciyaGosterilecekHata(err));
+        if (!cancelled) setError(kullaniciyaGosterilecekHata(err, t));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -1074,6 +1078,7 @@ function IntegrationsPanel() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const rows = data
@@ -1081,31 +1086,27 @@ function IntegrationsPanel() {
         { label: "Nmap", info: data.nmap },
         { label: "Nuclei", info: data.nuclei },
         { label: "Sublist3r", info: data.sublist3r },
-        { label: "Anthropic API (Claude AI analysis)", info: data.anthropic_api },
-        { label: "NVD CVE Lookup", info: data.nvd_cve_lookup },
+        { label: t("integ_anthropic"), info: data.anthropic_api },
+        { label: t("integ_nvd"), info: data.nvd_cve_lookup },
       ]
     : [];
 
   return (
     <section className="history-wrap">
       <div className="results result-section">
-        <h2>Integrations</h2>
-        <p className="muted">
-          This project doesn't connect to third-party SaaS tools - this page instead shows
-          whether the external tools and services the scanning engine depends on are
-          installed and reachable.
-        </p>
+        <h2>{t("integrations_title")}</h2>
+        <p className="muted">{t("integrations_desc")}</p>
 
-        {loading && <p className="muted">Loading...</p>}
+        {loading && <p className="muted">{t("loading")}</p>}
         {error && <p className="status error">{error}</p>}
 
         {!loading && !error && (
           <table className="host-card history-table">
             <thead>
               <tr>
-                <th>Component</th>
-                <th>Status</th>
-                <th>Details</th>
+                <th>{t("th_component")}</th>
+                <th>{t("th_status")}</th>
+                <th>{t("th_details2")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1116,7 +1117,7 @@ function IntegrationsPanel() {
                     <td>{r.label}</td>
                     <td>
                       <span className={`risk-pill ${ok ? "risk-dusuk" : "risk-kritik"}`}>
-                        {ok ? "OK" : "MISSING"}
+                        {ok ? t("ok_label") : t("missing_label")}
                       </span>
                     </td>
                     <td>{r.info.version || r.info.path || r.info.note || "-"}</td>
@@ -1132,6 +1133,7 @@ function IntegrationsPanel() {
 }
 
 function SettingsPanel({ onSaved }) {
+  const { t } = useLang();
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1145,11 +1147,11 @@ function SettingsPanel({ onSaved }) {
       setError(null);
       try {
         const res = await fetch(`${API_BASE}/settings`);
-        if (!res.ok) throw new Error("Could not load settings.");
+        if (!res.ok) throw new Error(t("could_not_load_settings"));
         const json = await res.json();
         if (!cancelled) setForm(json);
       } catch (err) {
-        if (!cancelled) setError(kullaniciyaGosterilecekHata(err));
+        if (!cancelled) setError(kullaniciyaGosterilecekHata(err, t));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -1158,6 +1160,7 @@ function SettingsPanel({ onSaved }) {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function toggleSeverity(level) {
@@ -1182,14 +1185,14 @@ function SettingsPanel({ onSaved }) {
       });
       if (!res.ok) {
         const errBody = await res.json();
-        throw new Error(errBody.detail || "Could not save settings.");
+        throw new Error(errBody.detail || t("could_not_save_settings"));
       }
       const saved = await res.json();
       setForm(saved);
-      setSaveMessage("Settings saved.");
+      setSaveMessage(t("settings_saved"));
       if (onSaved) onSaved(saved);
     } catch (err) {
-      setError(kullaniciyaGosterilecekHata(err));
+      setError(kullaniciyaGosterilecekHata(err, t));
     } finally {
       setSaving(false);
     }
@@ -1198,31 +1201,29 @@ function SettingsPanel({ onSaved }) {
   return (
     <section className="history-wrap">
       <div className="results result-section">
-        <h2>Settings</h2>
-        <p className="muted">
-          Defaults applied to every new scan, and the branding used on generated PDF reports.
-        </p>
+        <h2>{t("settings_title")}</h2>
+        <p className="muted">{t("settings_desc")}</p>
 
-        {loading && <p className="muted">Loading...</p>}
+        {loading && <p className="muted">{t("loading")}</p>}
         {error && <p className="status error">{error}</p>}
 
         {!loading && form && (
           <>
             <div className="settings-group">
-              <h4>Default Nmap Scan Depth</h4>
+              <h4>{t("default_nmap_depth")}</h4>
               <select
                 className="settings-select"
                 value={form.default_nmap_profile}
                 onChange={(e) => setForm((f) => ({ ...f, default_nmap_profile: e.target.value }))}
               >
-                <option value="quick">Quick</option>
-                <option value="standard">Standard</option>
-                <option value="deep">Deep</option>
+                <option value="quick">{t("quick")}</option>
+                <option value="standard">{t("standard")}</option>
+                <option value="deep">{t("deep")}</option>
               </select>
             </div>
 
             <div className="settings-group">
-              <h4>Default Nuclei Risk Level</h4>
+              <h4>{t("default_nuclei_risk")}</h4>
               {["info", "low", "medium", "high", "critical"].map((level) => (
                 <label className="settings-checkbox" key={level}>
                   <input
@@ -1230,38 +1231,38 @@ function SettingsPanel({ onSaved }) {
                     checked={form.default_nuclei_severity.includes(level)}
                     onChange={() => toggleSeverity(level)}
                   />
-                  {level[0].toUpperCase() + level.slice(1)}
+                  {t(level)}
                 </label>
               ))}
             </div>
 
             <div className="settings-group">
-              <h4>Report Branding</h4>
+              <h4>{t("report_branding")}</h4>
               <label className="settings-label">
-                Company / Team Name
+                {t("company_name_label")}
                 <input
                   type="text"
                   className="settings-input"
                   value={form.report_company_name || ""}
                   onChange={(e) => setForm((f) => ({ ...f, report_company_name: e.target.value }))}
-                  placeholder="e.g. Acme Security Ltd."
+                  placeholder={t("company_name_placeholder")}
                 />
               </label>
               <label className="settings-label">
-                Prepared By
+                {t("prepared_by_label")}
                 <input
                   type="text"
                   className="settings-input"
                   value={form.report_prepared_by || ""}
                   onChange={(e) => setForm((f) => ({ ...f, report_prepared_by: e.target.value }))}
-                  placeholder="e.g. Ikram Irzayev"
+                  placeholder={t("prepared_by_placeholder")}
                 />
               </label>
             </div>
 
             <div className="panel-filters">
               <button type="button" className="detail-btn" onClick={save} disabled={saving}>
-                {saving ? "Saving..." : "Save Settings"}
+                {saving ? t("saving") : t("save_settings")}
               </button>
               {saveMessage && <span className="muted">{saveMessage}</span>}
             </div>
@@ -1272,15 +1273,17 @@ function SettingsPanel({ onSaved }) {
   );
 }
 
-function formatElapsed(totalSeconds) {
+function formatElapsed(totalSeconds, lang) {
   const m = Math.floor(totalSeconds / 60);
   const s = totalSeconds % 60;
+  if (lang === "tr") return `${m}dk ${s}sn`;
   return `${m}m ${s}s`;
 }
 
 function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId, mode }) {
-  const moduleLabels = MODULE_LABELS_BY_MODE[mode] || LAB_MODULE_LABELS;
-  const moduleKeys = Object.keys(moduleLabels);
+  const { t, lang } = useLang();
+  const moduleTkeys = MODULE_TKEYS_BY_MODE[mode] || LAB_MODULE_TKEYS;
+  const moduleKeys = Object.keys(moduleTkeys);
   const doneCount = moduleKeys.filter((k) => progress[k] === "done").length;
   const firstPendingIndex = moduleKeys.findIndex((k) => progress[k] !== "done");
 
@@ -1290,24 +1293,24 @@ function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId, 
         <div className="progress-meta-row">
           <div className="progress-meta-live">
             <span className="live-dot" />
-            <span className="live-label">ACTIVE SCAN</span>
+            <span className="live-label">{t("active_scan")}</span>
           </div>
           <div className="progress-meta-right">
             <span className="meta-item">
-              <span className="meta-key">Target:</span>
+              <span className="meta-key">{t("target_label")}</span>
               <span className="meta-value-chip">{target}</span>
             </span>
             <span className="meta-sep">•</span>
             <span className="meta-item">
-              <span className="meta-key">Elapsed time:</span>
-              <span className="meta-value">{formatElapsed(elapsedSec)}</span>
+              <span className="meta-key">{t("elapsed_time_label")}</span>
+              <span className="meta-value">{formatElapsed(elapsedSec, lang)}</span>
             </span>
           </div>
         </div>
 
         <div className="progress-gauge">
           <div className="progress-gauge-row">
-            <span className="progress-gauge-label">Scan Workflow</span>
+            <span className="progress-gauge-label">{t("scan_workflow")}</span>
             <span className="progress-gauge-percent">{percent}%</span>
           </div>
           <div className="progress-bar-track">
@@ -1318,17 +1321,17 @@ function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId, 
         <div className="progress-footnote">
           <span className="footnote-left">
             <img src={iconTag} alt="" />
-            Job ID: {activeJobId ? activeJobId.slice(0, 8) : "-"}
+            {t("job_id_label")} {activeJobId ? activeJobId.slice(0, 8) : "-"}
           </span>
           <span className="footnote-right">
-            {doneCount} / {moduleKeys.length} modules completed
+            {doneCount} / {moduleKeys.length} {t("modules_completed_suffix")}
           </span>
         </div>
       </div>
 
       <div className="module-checklist">
         {moduleKeys.map((key, i) => {
-          const label = moduleLabels[key];
+          const label = t(moduleTkeys[key]);
           const isDone = progress[key] === "done";
           const isRunning = !isDone && i === firstPendingIndex;
           const status = isDone ? "done" : isRunning ? "running" : "pending";
@@ -1345,15 +1348,15 @@ function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId, 
                   <p className="module-title">{label}</p>
                   <p className="module-subtitle">
                     {status === "done"
-                      ? "Completed"
+                      ? t("module_completed")
                       : status === "running"
-                      ? "Running..."
-                      : "Waiting"}
+                      ? t("module_running")
+                      : t("module_waiting")}
                   </p>
                 </div>
               </div>
               <span className={`module-pill module-pill-${status}`}>
-                {status === "done" ? "Done" : status === "running" ? "Running" : "Waiting"}
+                {status === "done" ? t("done_label") : status === "running" ? t("running_label") : t("waiting_label")}
               </span>
             </div>
           );
@@ -1364,6 +1367,7 @@ function ScanProgressCard({ target, percent, progress, elapsedSec, activeJobId, 
 }
 
 function SentinelHeader({ view, onNavigate }) {
+  const { t, lang, setLang } = useLang();
   return (
     <header className="sentinel-header">
       <div className="sentinel-header-inner">
@@ -1377,7 +1381,7 @@ function SentinelHeader({ view, onNavigate }) {
             }}
           >
             <img src={iconShield} alt="" className="sentinel-brand-icon" />
-            <span>Sentinel</span>
+            <span>{t("brand_name")}</span>
           </a>
           <nav className="sentinel-nav">
             <button
@@ -1385,39 +1389,55 @@ function SentinelHeader({ view, onNavigate }) {
               className={`sentinel-nav-link sentinel-nav-btn ${view === "scan" ? "active" : ""}`}
               onClick={() => onNavigate("scan")}
             >
-              Overview
+              {t("nav_overview")}
             </button>
             <button
               type="button"
               className={`sentinel-nav-link sentinel-nav-btn ${view === "history" ? "active" : ""}`}
               onClick={() => onNavigate("history")}
             >
-              Scans
+              {t("nav_scans")}
             </button>
             <button
               type="button"
               className={`sentinel-nav-link sentinel-nav-btn ${view === "vulnerabilities" ? "active" : ""}`}
               onClick={() => onNavigate("vulnerabilities")}
             >
-              Vulnerabilities
+              {t("nav_vulnerabilities")}
             </button>
             <button
               type="button"
               className={`sentinel-nav-link sentinel-nav-btn ${view === "integrations" ? "active" : ""}`}
               onClick={() => onNavigate("integrations")}
             >
-              Integrations
+              {t("nav_integrations")}
             </button>
             <button
               type="button"
               className={`sentinel-nav-link sentinel-nav-btn ${view === "settings" ? "active" : ""}`}
               onClick={() => onNavigate("settings")}
             >
-              Settings
+              {t("nav_settings")}
             </button>
           </nav>
         </div>
         <div className="sentinel-header-right">
+          <div className="lang-toggle" role="group" aria-label="Language">
+            <button
+              type="button"
+              className={`lang-toggle-btn ${lang === "en" ? "active" : ""}`}
+              onClick={() => setLang("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`lang-toggle-btn ${lang === "tr" ? "active" : ""}`}
+              onClick={() => setLang("tr")}
+            >
+              TR
+            </button>
+          </div>
           <a
             className="sentinel-new-scan-btn"
             href="#top"
@@ -1426,7 +1446,7 @@ function SentinelHeader({ view, onNavigate }) {
               onNavigate("scan");
             }}
           >
-            <span>New Scan</span>
+            <span>{t("new_scan")}</span>
           </a>
         </div>
       </div>
@@ -1434,7 +1454,8 @@ function SentinelHeader({ view, onNavigate }) {
   );
 }
 
-function App() {
+function AppInner() {
+  const { t } = useLang();
   const [view, setView] = useState("scan");
 
   const [target, setTarget] = useState("127.0.0.1");
@@ -1499,16 +1520,14 @@ function App() {
   }
 
   const totalModules = Object.keys(
-    MODULE_LABELS_BY_MODE[settings.mode] || LAB_MODULE_LABELS
+    MODULE_TKEYS_BY_MODE[settings.mode] || LAB_MODULE_TKEYS
   ).length;
 
   const isRealModeBlocked = settings.mode === "real" && !settings.authorized;
 
   const startScan = async () => {
     if (isRealModeBlocked) {
-      setError(
-        "To scan a real target, please confirm in Advanced Settings that you are authorized to test it."
-      );
+      setError(t("auth_required_error"));
       return;
     }
 
@@ -1545,7 +1564,7 @@ function App() {
 
       if (!startRes.ok) {
         const errBody = await startRes.json();
-        throw new Error(errBody.detail || "Could not start the scan.");
+        throw new Error(errBody.detail || t("could_not_start_scan"));
       }
 
       const { job_id } = await startRes.json();
@@ -1559,7 +1578,7 @@ function App() {
           if (!statusRes.ok) {
             clearInterval(intervalId);
             setLoading(false);
-            setError("Could not retrieve scan status.");
+            setError(t("could_not_retrieve_status"));
             return;
           }
 
@@ -1573,7 +1592,7 @@ function App() {
           // scan, and counting those too would inflate doneCount past
           // totalModules and push percent over 100%.
           const knownModuleKeys = Object.keys(
-            MODULE_LABELS_BY_MODE[settings.mode] || LAB_MODULE_LABELS
+            MODULE_TKEYS_BY_MODE[settings.mode] || LAB_MODULE_TKEYS
           );
           const doneCount = knownModuleKeys.filter(
             (k) => (statusData.progress || {})[k] === "done"
@@ -1599,17 +1618,17 @@ function App() {
           } else if (statusData.status === "error") {
             clearInterval(intervalId);
             setLoading(false);
-            setError(statusData.error || "An error occurred during the scan.");
+            setError(statusData.error || t("scan_error_generic"));
           }
         } catch (pollErr) {
           clearInterval(intervalId);
           setLoading(false);
-          setError(kullaniciyaGosterilecekHata(pollErr));
+          setError(kullaniciyaGosterilecekHata(pollErr, t));
         }
       }, 1200);
     } catch (err) {
       setLoading(false);
-      setError(kullaniciyaGosterilecekHata(err));
+      setError(kullaniciyaGosterilecekHata(err, t));
     }
   };
 
@@ -1624,12 +1643,12 @@ function App() {
       });
       if (!analyzeRes.ok) {
         const errBody = await analyzeRes.json();
-        throw new Error(errBody.detail || "Analysis failed.");
+        throw new Error(errBody.detail || t("analysis_failed"));
       }
       const analyzeData = await analyzeRes.json();
       setAnalysis(analyzeData);
     } catch (analyzeErr) {
-      setAnalysisError(kullaniciyaGosterilecekHata(analyzeErr));
+      setAnalysisError(kullaniciyaGosterilecekHata(analyzeErr, t));
     } finally {
       setAnalysisLoading(false);
     }
@@ -1661,11 +1680,8 @@ function App() {
             <div className="scan-hero-icon">
               <img src={iconTarget} alt="" />
             </div>
-            <h1>New Security Scan</h1>
-            <p className="subtitle">
-              Enter a target for automated recon with Nmap, Sublist3r, Wappalyzer
-              and Nuclei, plus AI-powered findings from Claude.
-            </p>
+            <h1>{t("hero_title")}</h1>
+            <p className="subtitle">{t("hero_subtitle")}</p>
 
             <div className="scan-controls">
               <div className="scan-input-wrap">
@@ -1674,19 +1690,17 @@ function App() {
                   type="text"
                   value={target}
                   onChange={(e) => setTarget(e.target.value)}
-                  placeholder="e.g. 127.0.0.1 or api.example.com"
+                  placeholder={t("target_placeholder")}
                   disabled={loading}
                 />
               </div>
               <button onClick={startScan} disabled={loading || isRealModeBlocked}>
                 {!loading && <img src={iconPlay} alt="" className="btn-play-icon" />}
-                {loading ? "Scanning..." : "Start Scan"}
+                {loading ? t("scanning") : t("start_scan")}
               </button>
             </div>
             {isRealModeBlocked && (
-              <p className="status error mode-blocked-hint">
-                Real-target mode selected - please confirm authorization in Advanced Settings before starting.
-              </p>
+              <p className="status error mode-blocked-hint">{t("real_mode_blocked")}</p>
             )}
             <div className="settings-block">
               <button
@@ -1694,13 +1708,13 @@ function App() {
                 className="settings-toggle"
                 onClick={() => setSettingsOpen((v) => !v)}
               >
-                {settingsOpen ? "▾" : "▸"} Advanced Settings
+                {settingsOpen ? "▾" : "▸"} {t("advanced_settings")}
               </button>
 
               {settingsOpen && (
                 <div className="settings-panel">
                   <div className="settings-group">
-                    <h4>Scan Mode</h4>
+                    <h4>{t("scan_mode_title")}</h4>
                     <label className="settings-radio">
                       <input
                         type="radio"
@@ -1710,7 +1724,7 @@ function App() {
                           setSettings((s) => ({ ...s, mode: "lab" }))
                         }
                       />
-                      Lab (isolated Juice Shop / DVWA environment)
+                      {t("lab_mode_label")}
                     </label>
                     <label className="settings-radio">
                       <input
@@ -1721,13 +1735,13 @@ function App() {
                           setSettings((s) => ({ ...s, mode: "real" }))
                         }
                       />
-                      Real Target (scan the target entered above)
+                      {t("real_mode_label")}
                     </label>
                   </div>
 
                   {settings.mode === "real" && (
                     <div className="settings-group settings-group-warning">
-                      <h4>Authorization Required</h4>
+                      <h4>{t("auth_required_title")}</h4>
                       <label className="settings-checkbox">
                         <input
                           type="checkbox"
@@ -1736,95 +1750,90 @@ function App() {
                             setSettings((s) => ({ ...s, authorized: !s.authorized }))
                           }
                         />
-                        I confirm I am authorized to test this target (e.g. it is
-                        in a bug bounty program's scope, or it is my own server).
+                        {t("auth_checkbox_label")}
                       </label>
-                      <p className="settings-warning-text">
-                        Scanning a target without authorization may be illegal.
-                        Real-target scans also use gentler default settings
-                        (lower concurrency and request rate) than the lab mode.
-                      </p>
+                      <p className="settings-warning-text">{t("auth_warning_text")}</p>
                     </div>
                   )}
 
                   <div className="settings-group">
-                    <h4>Tools to Use in Scan</h4>
+                    <h4>{t("tools_title")}</h4>
                     <label className="settings-checkbox">
                       <input type="checkbox" checked={settings.tools.nmap} onChange={() => toggleTool("nmap")} />
-                      Nmap (Port Scan)
+                      {t("tool_nmap")}
                     </label>
                     <label className="settings-checkbox">
                       <input type="checkbox" checked={settings.tools.subdomains} onChange={() => toggleTool("subdomains")} />
-                      Subdomain Scan
+                      {t("tool_subdomains")}
                     </label>
                     <label className="settings-checkbox">
                       <input type="checkbox" checked={settings.tools.tech} onChange={() => toggleTool("tech")} />
-                      Technology Detection
+                      {t("tool_tech")}
                     </label>
                     <label className="settings-checkbox">
                       <input type="checkbox" checked={settings.tools.nuclei} onChange={() => toggleTool("nuclei")} />
-                      Nuclei (Vulnerability Scan)
+                      {t("tool_nuclei")}
                     </label>
                     <label className="settings-checkbox">
                       <input type="checkbox" checked={settings.tools.kesh1fg} onChange={() => toggleTool("kesh1fg")} />
-                      Path Discovery (kesh1fg)
+                      {t("tool_kesh1fg")}
                     </label>
                   </div>
 
                   <div className={`settings-group ${!settings.tools.nmap ? "settings-group-disabled" : ""}`}>
-                    <h4>Nmap Scan Depth</h4>
+                    <h4>{t("nmap_depth_title")}</h4>
                     <select
                       className="settings-select"
                       value={settings.nmap_profile}
                       disabled={!settings.tools.nmap}
                       onChange={(e) => setSettings((s) => ({ ...s, nmap_profile: e.target.value }))}
                     >
-                      <option value="quick">Quick</option>
-                      <option value="standard">Standard</option>
-                      <option value="deep">Deep</option>
+                      <option value="quick">{t("quick")}</option>
+                      <option value="standard">{t("standard")}</option>
+                      <option value="deep">{t("deep")}</option>
                     </select>
                   </div>
 
                   <div className={`settings-group ${!settings.tools.nuclei ? "settings-group-disabled" : ""}`}>
-                    <h4>Nuclei Risk Level</h4>
+                    <h4>{t("nuclei_risk_title")}</h4>
                     <label className="settings-checkbox">
                       <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("low")} onChange={() => toggleSeverity("low")} />
-                      Low
+                      {t("low")}
                     </label>
                     <label className="settings-checkbox">
                       <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("medium")} onChange={() => toggleSeverity("medium")} />
-                      Medium
+                      {t("medium")}
                     </label>
                     <label className="settings-checkbox">
                       <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("high")} onChange={() => toggleSeverity("high")} />
-                      High
+                      {t("high")}
                     </label>
                     <label className="settings-checkbox">
                       <input type="checkbox" disabled={!settings.tools.nuclei} checked={settings.nuclei_severity.includes("critical")} onChange={() => toggleSeverity("critical")} />
-                      Critical
+                      {t("critical")}
                     </label>
                   </div>
 
                   <div className="settings-group">
-                    <h4>Scope Filter</h4>
+                    <h4>{t("scope_title")}</h4>
                     <label className="settings-label">
-                      Include (comma-separated, e.g. *.internal.com)
+                      {t("scope_include_label")}
                       <input
                         type="text"
                         className="settings-input"
                         value={settings.scope.include}
                         onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, include: e.target.value } }))}
-                        placeholder="leave empty to include everything"
+                        placeholder={t("scope_include_placeholder")}
                       />
                     </label>
                     <label className="settings-label">
-                      Exclude (comma-separated, e.g. test.*)
+                      {t("scope_exclude_label")}
                       <input
                         type="text"
                         className="settings-input"
                         value={settings.scope.exclude}
                         onChange={(e) => setSettings((s) => ({ ...s, scope: { ...s.scope, exclude: e.target.value } }))}
-                        placeholder="can be left empty"
+                        placeholder={t("scope_exclude_placeholder")}
                       />
                     </label>
                   </div>
@@ -1832,9 +1841,9 @@ function App() {
               )}
             </div>
             <div className="scan-hero-tags">
-              <span><i /> IPv4 / IPv6</span>
-              <span><i /> Domain / Hostname</span>
-              <span><i /> Docker Targets</span>
+              <span><i /> {t("tag_ipv4")}</span>
+              <span><i /> {t("tag_domain")}</span>
+              <span><i /> {t("tag_docker")}</span>
             </div>
           </section>
 
@@ -1860,13 +1869,13 @@ function App() {
           {result && !loading && (
             <div className="analyze-trigger">
               <button onClick={runAnalysis} disabled={analysisLoading}>
-                {analysisLoading ? "Analyzing..." : "Run AI Analysis"}
+                {analysisLoading ? t("analyzing") : t("run_ai_analysis")}
               </button>
             </div>
           )}
 
           {analysisError && (
-            <p className="status error">AI Analysis: {analysisError}</p>
+            <p className="status error">{t("ai_analysis_prefix")} {analysisError}</p>
           )}
 
           <AnalysisPanel key={lastJobId || "none"} analysis={analysis} />
@@ -1874,6 +1883,14 @@ function App() {
       )}
 
     </div>
+  );
+}
+
+function App() {
+  return (
+    <LangProvider>
+      <AppInner />
+    </LangProvider>
   );
 }
 

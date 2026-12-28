@@ -1,6 +1,6 @@
 import uuid
 import threading
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from fastapi.responses import Response
@@ -211,7 +211,11 @@ def get_scan_detail(job_id: str, db: Session = Depends(get_db)):
         "analysis": record.analysis,
     }
 @router.get("/scans/{job_id}/report.pdf")
-def get_scan_report_pdf(job_id: str, db: Session = Depends(get_db)):
+def get_scan_report_pdf(
+    job_id: str,
+    db: Session = Depends(get_db),
+    lang: str = Query("en", pattern="^(en|tr)$"),
+):
     record = crud.get_scan(db, job_id)
     if record is None:
         raise HTTPException(status_code=404, detail="This job_id was not found.")
@@ -223,9 +227,14 @@ def get_scan_report_pdf(job_id: str, db: Session = Depends(get_db)):
         "company_name": app_settings.report_company_name,
         "prepared_by": app_settings.report_prepared_by,
     }
-    pdf_bytes = generate_scan_report_pdf(record, branding=branding)
+    # lang="tr" translates the AI-generated analysis prose on the fly
+    # (see pdf_report._translate_analysis_to_turkish) - the scan's own
+    # stored analysis is in English, so this costs one extra Anthropic
+    # API call per Turkish PDF download, not per scan.
+    pdf_bytes = generate_scan_report_pdf(record, branding=branding, lang=lang)
+    suffix = "_tr" if lang == "tr" else ""
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="scan_report_{job_id[:8]}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="scan_report_{job_id[:8]}{suffix}.pdf"'},
     )
