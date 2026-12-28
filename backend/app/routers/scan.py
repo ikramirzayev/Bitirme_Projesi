@@ -1,3 +1,4 @@
+import copy
 import uuid
 import threading
 from fastapi import APIRouter, HTTPException, Depends, Query
@@ -16,6 +17,23 @@ from app.scanners.fark_motoru import hesapla_fark
 from app.agent.tools import is_target_authorized
 from app.db.database import SessionLocal, get_db
 from app.db import crud
+from app.services.tr_translate import (
+    nuclei_all_findings,
+    translate_findings_cached,
+    translate_analysis_to_turkish,
+)
+
+
+def _translate_result_for_lang(result, lang):
+    """A Turkish-language copy of `result` with every nuclei/kesh1fg finding's
+    `aciklama` translated, or `result` itself unchanged for English. Never
+    mutates the caller's own result (that may be the live in-memory job
+    dict, reused across every poll, or the DB record's own object)."""
+    if lang != "tr" or not result:
+        return result
+    result_copy = copy.deepcopy(result)
+    translate_findings_cached(nuclei_all_findings(result_copy))
+    return result_copy
 
 router = APIRouter()
 
@@ -151,7 +169,7 @@ def start_scan(request: ScanRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/scan/status/{job_id}")
-def get_scan_status(job_id: str, db: Session = Depends(get_db)):
+def get_scan_status(job_id: str, db: Session = Depends(get_db), lang: str = Query("en", pattern="^(en|tr)$")):
     with scan_jobs_lock:
         job = scan_jobs.get(job_id)
 
@@ -165,7 +183,7 @@ def get_scan_status(job_id: str, db: Session = Depends(get_db)):
             "status": record.status,
             "progress": {m: "done" for m in modules} if record.status == "finished" else {},
             "percent": 100 if record.status == "finished" else 0,
-            "result": record.result,
+            "result": _translate_result_for_lang(record.result, lang),
         }
 
     done_count = sum(1 for v in job["progress"].values() if v == "done")
@@ -176,7 +194,7 @@ def get_scan_status(job_id: str, db: Session = Depends(get_db)):
         "status": job["status"],
         "progress": job["progress"],
         "percent": percent,
-        "result": job["result"],
+        "result": _translate_result_for_lang(job["result"], lang),
     }
 
 
@@ -196,10 +214,23 @@ def get_scan_history(db: Session = Depends(get_db)):
 
 
 @router.get("/scans/{job_id}")
-def get_scan_detail(job_id: str, db: Session = Depends(get_db)):
+def get_scan_detail(job_id: str, db: Session = Depends(get_db), lang: str = Query("en", pattern="^(en|tr)$")):
     record = crud.get_scan(db, job_id)
     if record is None:
         raise HTTPException(status_code=404, detail="This job_id was not found.")
+
+    result = record.result
+    analysis = record.analysis
+    if lang == "tr" and result:
+        # One combined translation call covers both the stored AI analysis
+        # (summary, findings, decision steps) and the raw nuclei/kesh1fg
+        # finding explanations, exactly like the Turkish PDF report - this
+        # page is viewed far less often than the live scan-status poll, so
+        # there's no need for the lighter per-finding cache used there.
+        result = copy.deepcopy(result)
+        analysis = copy.deepcopy(analysis)
+        all_findings = nuclei_all_findings(result)
+        analysis = translate_analysis_to_turkish(analysis, all_findings)
 
     return {
         "job_id": record.id,
@@ -207,8 +238,8 @@ def get_scan_detail(job_id: str, db: Session = Depends(get_db)):
         "status": record.status,
         "created_at": record.created_at,
         "finished_at": record.finished_at,
-        "result": record.result,
-        "analysis": record.analysis,
+        "result": result,
+        "analysis": analysis,
     }
 @router.get("/scans/{job_id}/report.pdf")
 def get_scan_report_pdf(

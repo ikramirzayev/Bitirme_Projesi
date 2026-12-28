@@ -732,6 +732,14 @@ function ScanHistoryPanel() {
   }, [selectedJobId]);
 
   useEffect(() => {
+    // Re-fetch the open scan's detail whenever the language toggle changes,
+    // so switching to TR translates its findings/analysis without having
+    // to close and reopen it.
+    if (selectedJobId) viewDetail(selectedJobId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadScans() {
@@ -766,7 +774,7 @@ function ScanHistoryPanel() {
     setSubdomainsExpanded(false);
     setDetailLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/scans/${jobId}`);
+      const res = await fetch(`${API_BASE}/scans/${jobId}?lang=${lang}`);
       if (!res.ok) {
         const errBody = await res.json();
         throw new Error(errBody.detail || t("could_not_load_detail"));
@@ -1455,7 +1463,7 @@ function SentinelHeader({ view, onNavigate }) {
 }
 
 function AppInner() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [view, setView] = useState("scan");
 
   const [target, setTarget] = useState("127.0.0.1");
@@ -1574,7 +1582,7 @@ function AppInner() {
         try {
           setElapsedSec(Math.round((Date.now() - scanStartRef.current) / 1000));
 
-          const statusRes = await fetch(`${API_BASE}/scan/status/${job_id}`);
+          const statusRes = await fetch(`${API_BASE}/scan/status/${job_id}?lang=${lang}`);
           if (!statusRes.ok) {
             clearInterval(intervalId);
             setLoading(false);
@@ -1638,7 +1646,7 @@ function AppInner() {
     setAnalysisError(null);
     setAnalysis(null);
     try {
-      const analyzeRes = await fetch(`${API_BASE}/analyze/${lastJobId}`, {
+      const analyzeRes = await fetch(`${API_BASE}/analyze/${lastJobId}?lang=${lang}`, {
         method: "POST",
       });
       if (!analyzeRes.ok) {
@@ -1653,6 +1661,34 @@ function AppInner() {
       setAnalysisLoading(false);
     }
   };
+
+  useEffect(() => {
+    // Re-run the AI analysis in the new language whenever the toggle
+    // changes, as long as one has already been generated for this scan -
+    // otherwise switching to TR after analyzing in EN would leave the
+    // executive summary/findings/decision steps stuck in English.
+    if (analysis && lastJobId) runAnalysis();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  useEffect(() => {
+    // Likewise, re-fetch the just-finished scan's own result (the Security
+    // Findings panel's nuclei/kesh1fg finding descriptions) in the new
+    // language - this is the result already shown on screen, not the
+    // separate AI analysis above.
+    if (!lastJobId || !result) return;
+    let cancelled = false;
+    fetch(`${API_BASE}/scan/status/${lastJobId}?lang=${lang}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && data.result) setResult(data.result);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
 
   return (
     <div className="app-shell" id="top">

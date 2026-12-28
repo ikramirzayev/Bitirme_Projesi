@@ -1,12 +1,16 @@
 
 import copy
 import io
-import json as _json
 import os
 import re
 
 from dotenv import load_dotenv
-from anthropic import Anthropic
+
+from app.services.tr_translate import (
+    nuclei_sections as _shared_nuclei_sections,
+    nuclei_all_findings as _shared_nuclei_all_findings,
+    translate_analysis_to_turkish as _shared_translate_analysis_to_turkish,
+)
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -481,21 +485,11 @@ def _target_label(result, lang):
     return _t(lang, "lab_isolated")
 
 
-def _nuclei_sections(result):
-    mode = _get_mode(result)
-    nuclei = result.get("nuclei") or {}
-    if mode == "real":
-        label = (result.get("_meta") or {}).get("target") or "Target"
-        return [(label, nuclei.get("target"))]
-    return [("Juice Shop", nuclei.get("nuclei_juice")), ("DVWA", nuclei.get("nuclei_dvwa"))]
-
-
-def _nuclei_all_findings(result):
-    out = []
-    for _, section in _nuclei_sections(result):
-        if section and not section.get("error") and not section.get("skipped"):
-            out.extend(section.get("findings") or [])
-    return out
+# Real mode's apex + every chained subdomain, or lab mode's two targets -
+# shared with the live-app endpoints so the PDF, the Security Findings
+# panel and the translation step all agree on what "every finding" means.
+_nuclei_sections = _shared_nuclei_sections
+_nuclei_all_findings = _shared_nuclei_all_findings
 
 
 def _match_raw_finding(bulgu, raw_findings, used_ids):
@@ -871,122 +865,11 @@ def _on_page(canvas_obj, doc, branding, lang):
     canvas_obj.restoreState()
 
 
-# ---------------------------------------------------------------------------
-# On-demand translation of the AI-generated analysis content. The scan's
-# own stored analysis/finding explanations are produced in English (see the
-# "Translate ... AI analysis prompts/output to English" change), so a
-# Turkish-language report translates that already-generated prose here,
-# once per PDF download, rather than re-running the whole analysis agent a
-# second time in a different language.
-# ---------------------------------------------------------------------------
-_translate_client = None
-
-
-def _get_translate_client():
-    global _translate_client
-    if _translate_client is None:
-        _translate_client = Anthropic()
-    return _translate_client
-
-
-def _translate_analysis_to_turkish(analysis, all_findings):
-    if not analysis and not all_findings:
-        return analysis
-
-    payload = {
-        "ozet": (analysis or {}).get("ozet"),
-        "bulgular": [
-            {
-                "baslik": b.get("baslik"),
-                "aciklama": b.get("aciklama"),
-                "neden_onemli": b.get("neden_onemli"),
-                "onerilen_aksiyon": b.get("onerilen_aksiyon"),
-            }
-            for b in (analysis or {}).get("bulgular") or []
-        ],
-        "agent_karar_sureci": [
-            {
-                "girdi_metni": s.get("girdi_metni"),
-                "sonuc_metni": s.get("sonuc_metni"),
-                "neden": s.get("neden"),
-            }
-            for s in (analysis or {}).get("agent_karar_sureci") or []
-        ],
-        "finding_aciklamalari": [f.get("aciklama") for f in all_findings],
-    }
-
-    try:
-        client = _get_translate_client()
-        resp = client.messages.create(
-            model="claude-haiku-5-5",
-            max_tokens=4096,
-            system=(
-                "You translate cybersecurity report text from English to Turkish. "
-                "You will be given a JSON object. Translate every non-null string "
-                "value to natural, professional Turkish, matching the tone of a "
-                "security report. Keep null values as null and keep list lengths "
-                "unchanged. Do not translate CVE IDs, URLs, template IDs, or "
-                "product/tool names (Nmap, Nuclei, DVWA, Juice Shop, etc.). "
-                "Preserve the exact JSON structure and all keys. Reply with ONLY "
-                "the translated JSON object - no commentary, no markdown fences."
-            ),
-            messages=[{"role": "user", "content": _json.dumps(payload, ensure_ascii=False)}],
-        )
-        text = "".join(
-            block.text for block in resp.content if getattr(block, "type", None) == "text"
-        ).strip()
-        if text.startswith("```"):
-            text = text.strip("`")
-            if text.startswith("json"):
-                text = text[4:]
-        translated = _json.loads(text)
-    except Exception:
-        # Translation is a best-effort enhancement on top of the English
-        # report - if the API call or JSON parsing fails for any reason,
-        # fall back to the original English content rather than breaking
-        # the report generation.
-        return analysis
-
-    new_analysis = dict(analysis or {})
-    if translated.get("ozet") is not None:
-        new_analysis["ozet"] = translated["ozet"]
-
-    orig_bulgular = (analysis or {}).get("bulgular") or []
-    tr_bulgular = translated.get("bulgular") or []
-    new_bulgular = []
-    for i, b in enumerate(orig_bulgular):
-        nb = dict(b)
-        if i < len(tr_bulgular) and tr_bulgular[i]:
-            tb = tr_bulgular[i]
-            for key in ("baslik", "aciklama", "neden_onemli", "onerilen_aksiyon"):
-                if tb.get(key) is not None:
-                    nb[key] = tb[key]
-        new_bulgular.append(nb)
-    new_analysis["bulgular"] = new_bulgular
-
-    orig_steps = (analysis or {}).get("agent_karar_sureci") or []
-    tr_steps = translated.get("agent_karar_sureci") or []
-    new_steps = []
-    for i, s in enumerate(orig_steps):
-        ns = dict(s)
-        if i < len(tr_steps) and tr_steps[i]:
-            ts = tr_steps[i]
-            for key in ("girdi_metni", "sonuc_metni", "neden"):
-                if ts.get(key) is not None:
-                    ns[key] = ts[key]
-        new_steps.append(ns)
-    new_analysis["agent_karar_sureci"] = new_steps
-
-    # Mutate the finding dicts (which are references into the caller's
-    # result/findings structure) in place, so every place that reads from
-    # them - key findings list and the technical appendix table alike -
-    # picks up the translated explanation automatically.
-    tr_explanations = translated.get("finding_aciklamalari") or []
-    for i, f in enumerate(all_findings):
-        if i < len(tr_explanations) and tr_explanations[i]:
-            f["aciklama"] = tr_explanations[i]
-
-    return new_analysis
+# On-demand translation of the AI-generated analysis content now lives in
+# app.services.tr_translate, shared with the live-app endpoints (scan
+# status, analyze, scan detail) so the PDF and the running app translate
+# the exact same way.
+_translate_analysis_to_turkish = _shared_translate_analysis_to_turkish
 
 
 def generate_scan_report_pdf(record, branding: dict | None = None, lang: str = "en") -> bytes:
