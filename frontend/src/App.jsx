@@ -1061,7 +1061,7 @@ function VulnerabilitiesPanel() {
 }
 
 function IntegrationsPanel() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1072,7 +1072,7 @@ function IntegrationsPanel() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`${API_BASE}/integrations`);
+        const res = await fetch(`${API_BASE}/integrations?lang=${lang}`);
         if (!res.ok) throw new Error(t("could_not_load_integrations"));
         const json = await res.json();
         if (!cancelled) setData(json);
@@ -1087,7 +1087,7 @@ function IntegrationsPanel() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [lang]);
 
   const rows = data
     ? [

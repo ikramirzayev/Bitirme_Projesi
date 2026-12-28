@@ -3,11 +3,34 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.rag.cve_lookup import NVD_API_KEY
 
 router = APIRouter(tags=["health"])
+
+# These two "note" fields are our own static explanatory text (unlike the
+# nmap/nuclei "version" strings and the Sublist3r path above, which are raw
+# external-tool output and stay as-is in either language - translating a
+# tool's own version banner or a filesystem path would be inaccurate, not
+# helpful), so they get a real TR string instead of being left in English.
+_NOTES = {
+    "anthropic_api": {
+        "en": "Required for AI analysis (/analyze). Set ANTHROPIC_API_KEY in your .env file.",
+        "tr": "AI analizi (/analyze) için gereklidir. .env dosyanıza ANTHROPIC_API_KEY ekleyin.",
+    },
+    "nvd_cve_lookup": {
+        "en": (
+            "Optional. Works without an API key (NVD_API_KEY), just with a much "
+            "lower rate limit (5 req/30s instead of 50 req/30s)."
+        ),
+        "tr": (
+            "İsteğe bağlıdır. API anahtarı (NVD_API_KEY) olmadan da çalışır, "
+            "sadece istek limiti çok daha düşük olur (50 istek/30sn yerine "
+            "5 istek/30sn)."
+        ),
+    },
+}
 
 
 @router.get("/health")
@@ -37,7 +60,7 @@ def _tool_status(binary: str, version_flag: str = "--version"):
 
 
 @router.get("/integrations")
-def integrations_status():
+def integrations_status(lang: str = Query("en", pattern="^(en|tr)$")):
     return {
         "nmap": _tool_status("nmap", "--version"),
         "nuclei": _tool_status("nuclei", "-version"),
@@ -47,13 +70,10 @@ def integrations_status():
         },
         "anthropic_api": {
             "configured": bool(os.environ.get("ANTHROPIC_API_KEY")),
-            "note": "Required for AI analysis (/analyze). Set ANTHROPIC_API_KEY in your .env file.",
+            "note": _NOTES["anthropic_api"][lang],
         },
         "nvd_cve_lookup": {
             "configured": bool(NVD_API_KEY),
-            "note": (
-                "Optional. Works without an API key (NVD_API_KEY), just with a much "
-                "lower rate limit (5 req/30s instead of 50 req/30s)."
-            ),
+            "note": _NOTES["nvd_cve_lookup"][lang],
         },
     }
