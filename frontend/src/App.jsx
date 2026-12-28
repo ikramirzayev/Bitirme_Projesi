@@ -29,6 +29,8 @@ const LAB_MODULE_TKEYS = {
   nuclei_dvwa: "mod_nuclei_dvwa",
   kesh1fg_juice: "mod_kesh1fg_juice",
   kesh1fg_dvwa: "mod_kesh1fg_dvwa",
+  katana_juice: "mod_katana_juice",
+  katana_dvwa: "mod_katana_dvwa",
 };
 
 const REAL_MODULE_TKEYS = {
@@ -37,6 +39,7 @@ const REAL_MODULE_TKEYS = {
   tech_target: "mod_tech_target",
   nuclei_target: "mod_nuclei_target",
   kesh1fg_target: "mod_kesh1fg_target",
+  katana_target: "mod_katana_target",
 };
 
 const MODULE_TKEYS_BY_MODE = {
@@ -412,6 +415,35 @@ function PathList({ data, label }) {
   );
 }
 
+function UrlList({ data, label }) {
+  const { t } = useLang();
+  const endpoints = data?.endpoints || [];
+  return (
+    <div className="sub-section" style={{ marginTop: label ? undefined : 0 }}>
+      {label && <h3>{label}</h3>}
+      {data?.error ? (
+        <p className="status error">{data.message}</p>
+      ) : endpoints.length === 0 ? (
+        <p className="muted">{t("no_crawled_endpoints")}</p>
+      ) : (
+        <>
+          {endpoints.map((e, i) => (
+            <div className="bento-row" key={i}>
+              <span className="bento-row-name">{e.url}</span>
+              <span className="tech-chip" style={{ marginLeft: "0.5rem" }}>
+                {e.method}
+              </span>
+            </div>
+          ))}
+          {data?.truncated && (
+            <p className="muted">{t("crawled_endpoints_truncated")}</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function getPortsArray(nmapResult) {
   if (!nmapResult) return [];
   if (Array.isArray(nmapResult.ports)) return nmapResult.ports;
@@ -565,6 +597,26 @@ function VulnOutput({ result, subdomainsExpanded, onToggleSubdomains }) {
             <>
               <PathList data={result.kesh1fg?.juice_shop} label="Juice Shop" />
               <PathList data={result.kesh1fg?.dvwa} label="DVWA" />
+            </>
+          )}
+        </div>
+
+        <div className="bento-card">
+          <div className="bento-card-header">
+            <h2>{t("crawled_endpoints")}</h2>
+          </div>
+          <p className="bento-card-desc">{t("crawled_endpoints_desc")}</p>
+          {mode === "real" ? (
+            <>
+              <UrlList data={result.katana?.target} label={realTargetLabel} />
+              {Object.entries(result.katana?.subdomains || {}).map(([host, data]) => (
+                <UrlList key={host} data={data} label={host} />
+              ))}
+            </>
+          ) : (
+            <>
+              <UrlList data={result.katana?.juice_shop} label="Juice Shop" />
+              <UrlList data={result.katana?.dvwa} label="DVWA" />
             </>
           )}
         </div>
@@ -1121,6 +1173,7 @@ function IntegrationsPanel() {
     ? [
         { label: "Nmap", info: data.nmap },
         { label: "Nuclei", info: data.nuclei },
+        { label: "Katana", info: data.katana },
         { label: "Sublist3r", info: data.sublist3r },
         { label: t("integ_anthropic"), info: data.anthropic_api },
         { label: t("integ_nvd"), info: data.nvd_cve_lookup },
@@ -1518,7 +1571,7 @@ function AppInner() {
   const [settings, setSettings] = useState({
     mode: "lab",
     authorized: false,
-    tools: { nmap: true, subdomains: true, tech: true, nuclei: true, kesh1fg: true },
+    tools: { nmap: true, subdomains: true, tech: true, nuclei: true, kesh1fg: true, katana: true },
     nmap_profile: "deep",
     nuclei_severity: ["low", "medium", "high", "critical"],
     scope: { include: "", exclude: "" },
@@ -1845,6 +1898,10 @@ function AppInner() {
                     <label className="settings-checkbox">
                       <input type="checkbox" checked={settings.tools.kesh1fg} onChange={() => toggleTool("kesh1fg")} />
                       {t("tool_kesh1fg")}
+                    </label>
+                    <label className="settings-checkbox">
+                      <input type="checkbox" checked={settings.tools.katana} onChange={() => toggleTool("katana")} />
+                      {t("tool_katana")}
                     </label>
                   </div>
 

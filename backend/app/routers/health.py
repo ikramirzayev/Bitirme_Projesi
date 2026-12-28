@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core.deps import get_current_user
 from app.rag.cve_lookup import NVD_API_KEY
+from app.scanners.katana_scanner import KATANA_BIN
 
 router = APIRouter(tags=["health"])
 
@@ -65,6 +66,7 @@ def integrations_status(lang: str = Query("en", pattern="^(en|tr)$")):
     return {
         "nmap": _tool_status("nmap", "--version"),
         "nuclei": _tool_status("nuclei", "-version"),
+        "katana": _tool_status(KATANA_BIN, "-version"),
         "sublist3r": {
             "installed": SUBLIST3R_PATH.exists(),
             "path": str(SUBLIST3R_PATH) if SUBLIST3R_PATH.exists() else None,

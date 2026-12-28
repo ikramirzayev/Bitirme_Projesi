@@ -5,6 +5,7 @@ from app.scanners.tech_detector import run_tech_detection
 from app.scanners.httpx_scanner import run_httpx
 from app.scanners.nuclei_scanner import run_nuclei
 from app.scanners.kesh1fg import run_kesh1fg
+from app.scanners.katana_scanner import run_katana
 import fnmatch
 import json
 import time
@@ -22,6 +23,7 @@ DEFAULT_SETTINGS = {
         "tech": True,
         "nuclei": True,
         "kesh1fg": True,
+        "katana": True,
     },
     "nmap_profile": "deep",
     "nuclei_severity": ["low", "medium", "high", "critical"],
@@ -145,6 +147,16 @@ def safe_run_kesh1fg(target):
     return result
 
 
+def safe_run_katana(target, depth=2):
+    start = time.time()
+    try:
+        result = run_katana(target, depth=depth)
+    except Exception as e:
+        result = {"error": True, "message": str(e)}
+    print(f"[timing] katana ({target}): {time.time() - start:.1f}s")
+    return result
+
+
 def safe_run_httpx(target):
     start = time.time()
     try:
@@ -163,7 +175,7 @@ def _run_full_recon_lab(target, s, on_module_done):
         if on_module_done:
             on_module_done(name)
 
-    with ThreadPoolExecutor(max_workers=6) as executor:
+    with ThreadPoolExecutor(max_workers=8) as executor:
         future_to_name = {}
 
         if s["tools"]["nmap"]:
@@ -203,6 +215,13 @@ def _run_full_recon_lab(target, s, on_module_done):
             mark_skipped("kesh1fg_juice", "Kesh1fg taramasi kullanici tarafindan devre disi birakildi.")
             mark_skipped("kesh1fg_dvwa", "Kesh1fg taramasi kullanici tarafindan devre disi birakildi.")
 
+        if s["tools"].get("katana", True):
+            future_to_name[executor.submit(safe_run_katana, "http://127.0.0.1:3000")] = "katana_juice"
+            future_to_name[executor.submit(safe_run_katana, "http://127.0.0.1:8081")] = "katana_dvwa"
+        else:
+            mark_skipped("katana_juice", "Katana taramasi kullanici tarafindan devre disi birakildi.")
+            mark_skipped("katana_dvwa", "Katana taramasi kullanici tarafindan devre disi birakildi.")
+
         for future in as_completed(future_to_name):
             name = future_to_name[future]
             results[name] = future.result()
@@ -228,6 +247,10 @@ def _run_full_recon_lab(target, s, on_module_done):
         "kesh1fg": {
             "juice_shop": results["kesh1fg_juice"],
             "dvwa": results["kesh1fg_dvwa"],
+        },
+        "katana": {
+            "juice_shop": results["katana_juice"],
+            "dvwa": results["katana_dvwa"],
         },
     }
 
@@ -343,7 +366,7 @@ def _run_full_recon_real(target, s, on_module_done):
     # against the originally entered target AND every discovered subdomain,
     # so a subdomain like shop./vulnerable. actually gets looked at instead
     # of only ever the literal string the user typed in.
-    pool_size = max(4, 3 * (1 + len(extra_hosts)))
+    pool_size = max(4, 4 * (1 + len(extra_hosts)))
     with ThreadPoolExecutor(max_workers=pool_size) as executor:
         future_to_name = {}
 
@@ -397,6 +420,12 @@ def _run_full_recon_real(target, s, on_module_done):
                 return
             future_to_name[executor.submit(safe_run_kesh1fg, host_target)] = name
 
+        def submit_katana(name, host_target):
+            if not s["tools"].get("katana", True):
+                mark_skipped(name, "Katana taramasi kullanici tarafindan devre disi birakildi.")
+                return
+            future_to_name[executor.submit(safe_run_katana, host_target)] = name
+
         # If the apex has no real app behind it, nuclei_target is marked
         # skipped in the RESULTS right away (so the "Security Findings"
         # card shows the explanation immediately), but the progress
@@ -425,12 +454,14 @@ def _run_full_recon_real(target, s, on_module_done):
             submit_nuclei("nuclei_target", resolved_target)
         submit_tech("tech_target", resolved_target)
         submit_kesh("kesh1fg_target", resolved_target)
+        submit_katana("katana_target", resolved_target)
 
         for host in extra_hosts:
             host_resolved = extra_resolved[host]
             submit_nuclei(f"nuclei_sub::{host}", host_resolved)
             submit_tech(f"tech_sub::{host}", host_resolved)
             submit_kesh(f"kesh1fg_sub::{host}", host_resolved)
+            submit_katana(f"katana_sub::{host}", host_resolved)
 
         for future in as_completed(future_to_name):
             name = future_to_name[future]
@@ -447,10 +478,12 @@ def _run_full_recon_real(target, s, on_module_done):
     nuclei_subdomains = {}
     tech_subdomains = {}
     kesh1fg_subdomains = {}
+    katana_subdomains = {}
     for host in extra_hosts:
         nuclei_subdomains[host] = results.get(f"nuclei_sub::{host}")
         tech_subdomains[host] = results.get(f"tech_sub::{host}")
         kesh1fg_subdomains[host] = results.get(f"kesh1fg_sub::{host}")
+        katana_subdomains[host] = results.get(f"katana_sub::{host}")
 
     return {
         "nmap": results["nmap"],
@@ -458,6 +491,7 @@ def _run_full_recon_real(target, s, on_module_done):
         "technologies": {"target": results["tech_target"], "subdomains": tech_subdomains},
         "nuclei": {"target": results["nuclei_target"], "subdomains": nuclei_subdomains},
         "kesh1fg": {"target": results["kesh1fg_target"], "subdomains": kesh1fg_subdomains},
+        "katana": {"target": results["katana_target"], "subdomains": katana_subdomains},
     }
 
 
@@ -480,10 +514,11 @@ def run_full_recon(target, on_module_done=None, settings=None):
 
 def modules_for_mode(mode):
     if mode == "real":
-        return ["nmap", "nuclei_target", "subdomains", "tech_target", "kesh1fg_target"]
+        return ["nmap", "nuclei_target", "subdomains", "tech_target", "kesh1fg_target", "katana_target"]
     return [
         "nmap", "nuclei_juice", "nuclei_dvwa", "subdomains",
         "tech_juice", "tech_dvwa", "kesh1fg_juice", "kesh1fg_dvwa",
+        "katana_juice", "katana_dvwa",
     ]
 
 

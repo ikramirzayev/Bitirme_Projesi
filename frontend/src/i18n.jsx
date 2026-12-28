@@ -46,6 +46,7 @@ export const TRANSLATIONS = {
     tool_tech: "Technology Detection",
     tool_nuclei: "Nuclei (Vulnerability Scan)",
     tool_kesh1fg: "Path Discovery (kesh1fg)",
+    tool_katana: "Web Crawling (Katana)",
 
     nmap_depth_title: "Nmap Scan Depth",
     quick: "Quick",
@@ -110,6 +111,11 @@ export const TRANSLATIONS = {
     discovered_paths_desc:
       "Hidden directories/files found via baseline-calibrated path probing (kesh1fg).",
     no_hidden_paths: "No hidden paths were found.",
+
+    crawled_endpoints: "Crawled Endpoints",
+    crawled_endpoints_desc: "Pages and links discovered by crawling the target (Katana).",
+    no_crawled_endpoints: "No endpoints were discovered.",
+    crawled_endpoints_truncated: "List truncated - more endpoints were found than shown here.",
 
     security_findings: "Security Findings",
     security_findings_desc: "Automated template rule evaluations, ordered by priority.",
@@ -241,9 +247,12 @@ export const TRANSLATIONS = {
     mod_nuclei_dvwa: "Vulnerability Scan - DVWA (Nuclei)",
     mod_kesh1fg_juice: "Path Discovery - Juice Shop (kesh1fg)",
     mod_kesh1fg_dvwa: "Path Discovery - DVWA (kesh1fg)",
+    mod_katana_juice: "Web Crawling - Juice Shop (Katana)",
+    mod_katana_dvwa: "Web Crawling - DVWA (Katana)",
     mod_tech_target: "Technology Detection",
     mod_nuclei_target: "Vulnerability Scan (Nuclei)",
     mod_kesh1fg_target: "Path Discovery (kesh1fg)",
+    mod_katana_target: "Web Crawling (Katana)",
 
     tool_title_cve_lookup: "CVE Lookup (NVD)",
     tool_title_targeted_nuclei: "Targeted Vulnerability Scan (Nuclei)",
@@ -294,6 +303,7 @@ export const TRANSLATIONS = {
     tool_tech: "Teknoloji Tespiti",
     tool_nuclei: "Nuclei (Açık Taraması)",
     tool_kesh1fg: "Path Discovery (kesh1fg)",
+    tool_katana: "Web Tarama/Crawling (Katana)",
 
     nmap_depth_title: "Nmap Tarama Derinliği",
     quick: "Hızlı",
@@ -358,6 +368,11 @@ export const TRANSLATIONS = {
     discovered_paths_desc:
       "Baseline kalibreli path probing (kesh1fg) ile bulunan gizli dizin/dosyalar.",
     no_hidden_paths: "Gizli path bulunamadı.",
+
+    crawled_endpoints: "Taranan URL'ler",
+    crawled_endpoints_desc: "Hedef siteyi tarayarak (Katana) keşfedilen sayfalar ve linkler.",
+    no_crawled_endpoints: "Hiç URL keşfedilmedi.",
+    crawled_endpoints_truncated: "Liste kısaltıldı - burada gösterilenden daha fazla URL bulundu.",
 
     security_findings: "Güvenlik Bulguları",
     security_findings_desc: "Önceliğe göre sıralanmış otomatik şablon kuralı değerlendirmeleri.",
@@ -489,9 +504,12 @@ export const TRANSLATIONS = {
     mod_nuclei_dvwa: "Açık Taraması - DVWA (Nuclei)",
     mod_kesh1fg_juice: "Path Discovery - Juice Shop (kesh1fg)",
     mod_kesh1fg_dvwa: "Path Discovery - DVWA (kesh1fg)",
+    mod_katana_juice: "Web Tarama - Juice Shop (Katana)",
+    mod_katana_dvwa: "Web Tarama - DVWA (Katana)",
     mod_tech_target: "Teknoloji Tespiti",
     mod_nuclei_target: "Açık Taraması (Nuclei)",
     mod_kesh1fg_target: "Path Discovery (kesh1fg)",
+    mod_katana_target: "Web Tarama (Katana)",
 
     tool_title_cve_lookup: "CVE Sorgusu (NVD)",
     tool_title_targeted_nuclei: "Hedefli Açık Taraması (Nuclei)",
