@@ -25,86 +25,97 @@ from reportlab.platypus import (
 
 load_dotenv()
 
-# Reportlab's built-in Helvetica/Courier use WinAnsi encoding, which
-# cannot render Turkish-specific characters (\u0131, \u015f, \u011f, \u00f6, \u00fc, \u00e7) -
-# they come out as garbled boxes. DejaVu Sans covers them correctly, so a
-# Turkish-language report (lang="tr") renders with these fonts instead;
-# the English report keeps the original Helvetica/Courier look. The TTFs
-# are bundled under reports/fonts/ so this works regardless of which OS
-# the backend happens to run on, without depending on system fonts.
+# Reportlab's built-in core fonts use WinAnsi encoding, which cannot render
+# Turkish-specific characters (\u0131, \u015f, \u011f, \u00f6, \u00fc, \u00e7) - they come out as
+# garbled boxes. Inter (the typeface used in the Figma design this report
+# is styled after) and DejaVu Sans Mono both cover Turkish, so both the EN
+# and TR reports use these embedded fonts - there's no reason to switch
+# families by language. The TTF/OTFs are bundled under reports/fonts/ so
+# this works regardless of which OS the backend happens to run on.
 _FONTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
-pdfmetrics.registerFont(TTFont("DejaVuSans", os.path.join(_FONTS_DIR, "DejaVuSans.ttf")))
-pdfmetrics.registerFont(TTFont("DejaVuSans-Bold", os.path.join(_FONTS_DIR, "DejaVuSans-Bold.ttf")))
-pdfmetrics.registerFont(TTFont("DejaVuSans-Oblique", os.path.join(_FONTS_DIR, "DejaVuSans-Oblique.ttf")))
+pdfmetrics.registerFont(TTFont("Inter", os.path.join(_FONTS_DIR, "Inter-Regular.ttf")))
+pdfmetrics.registerFont(TTFont("Inter-Medium", os.path.join(_FONTS_DIR, "Inter-Medium.ttf")))
+pdfmetrics.registerFont(TTFont("Inter-SemiBold", os.path.join(_FONTS_DIR, "Inter-SemiBold.ttf")))
+pdfmetrics.registerFont(TTFont("Inter-Italic", os.path.join(_FONTS_DIR, "Inter-Italic.ttf")))
 pdfmetrics.registerFont(TTFont("DejaVuSansMono", os.path.join(_FONTS_DIR, "DejaVuSansMono.ttf")))
 pdfmetrics.registerFontFamily(
-    "DejaVuSans", normal="DejaVuSans", bold="DejaVuSans-Bold",
-    italic="DejaVuSans-Oblique", boldItalic="DejaVuSans-Bold",
+    "Inter", normal="Inter", bold="Inter-SemiBold",
+    italic="Inter-Italic", boldItalic="Inter-SemiBold",
 )
-
-_TR_FONT_MAP = {
-    "Helvetica": "DejaVuSans",
-    "Helvetica-Bold": "DejaVuSans-Bold",
-    "Helvetica-Oblique": "DejaVuSans-Oblique",
-    "Courier": "DejaVuSansMono",
-}
 
 styles = getSampleStyleSheet()
 
-BG = colors.HexColor("#121318")
-CARD = colors.HexColor("#1a1b21")
-PANEL = colors.HexColor("#1e1f25")
-BORDER = colors.HexColor("#2a2b32")
-TEXT = colors.HexColor("#e3e1e9")
-TEXT_MUTED = colors.HexColor("#bacbb9")
-TEXT_FAINT = colors.HexColor("#859585")
-ACCENT = colors.HexColor("#6dff9a")
-ACCENT_STRONG = colors.HexColor("#00e575")
-ACCENT_BG = colors.HexColor("#153323")
+# Light-mode palette, matching the Figma design
+# "Sentinel - Executive PDF Report View (Light Mode)" (node 27:2).
+PAGE_BG = colors.HexColor("#ffffff")
+PANEL = colors.HexColor("#f2f4f6")
+BORDER = colors.HexColor("#e2e8f0")
+TEXT = colors.HexColor("#0f172a")
+TEXT_MUTED = colors.HexColor("#475569")
+TEXT_FAINT = colors.HexColor("#94a3b8")
+ACCENT = colors.HexColor("#006d34")
+ACCENT_BG = colors.HexColor("#006d341a")
+ACCENT_BORDER = colors.HexColor("#006d3440")
+POSITIVE_BG = colors.HexColor("#ecfdf5")
+POSITIVE_BORDER = colors.HexColor("#a7f3d0")
+WARNING_BG = colors.HexColor("#fffbeb")
+WARNING_BORDER = colors.HexColor("#fde68a")
 
-RISK_HEX = {
-    "critical": "e5484d", "kritik": "e5484d",
-    "high": "f1a10d", "yuksek": "f1a10d",
-    "medium": "e0b429", "orta": "e0b429",
-    "low": "00e575", "dusuk": "00e575",
-    "info": "3b82f6",
-    "unknown": "6b6d78", "bilinmiyor": "6b6d78",
+# Each severity gets its own background/border/dot/text colors (hex,
+# without "#"), matching the finding-row and risk-badge pills in the design.
+RISK_STYLE = {
+    "critical": {"bg": "fef2f2", "border": "fecaca", "dot": "dc2626", "text": "991b1b"},
+    "high": {"bg": "fff7ed", "border": "fed7aa", "dot": "ea580c", "text": "9a3412"},
+    "medium": {"bg": "fefce8", "border": "fef08a", "dot": "ca8a04", "text": "854d0e"},
+    "low": {"bg": "ecfdf5", "border": "a7f3d0", "dot": "059669", "text": "065f46"},
+    "info": {"bg": "eff6ff", "border": "bfdbfe", "dot": "2563eb", "text": "1e40af"},
+    "unknown": {"bg": "f1f5f9", "border": "e2e8f0", "dot": "64748b", "text": "475569"},
+}
+_RISK_ALIASES = {
+    "kritik": "critical", "yuksek": "high", "orta": "medium",
+    "dusuk": "low", "bilinmiyor": "unknown",
 }
 SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4, "unknown": 5}
+SEVERITY_LABEL = {
+    "en": {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low",
+           "info": "Info", "unknown": "Unknown"},
+    "tr": {"critical": "Kritik", "high": "Y\u00fcksek", "medium": "Orta", "low": "D\u00fc\u015f\u00fck",
+           "info": "Bilgi", "unknown": "Bilinmiyor"},
+}
 
 PAGE_W, PAGE_H = A4
 CONTENT_W = PAGE_W - 4 * cm
 
-EYEBROW = ParagraphStyle("Eyebrow", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5,
-                          textColor=ACCENT, leading=11)
-TITLE = ParagraphStyle("ReportTitle", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=19,
+EYEBROW = ParagraphStyle("Eyebrow", parent=styles["Normal"], fontName="Inter-Medium", fontSize=8,
+                          textColor=TEXT_MUTED, leading=10, tracking=0.4)
+TITLE = ParagraphStyle("ReportTitle", parent=styles["Normal"], fontName="Inter-SemiBold", fontSize=19,
                         leading=24, textColor=TEXT)
-H2 = ParagraphStyle("H2", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=12.5,
+H2 = ParagraphStyle("H2", parent=styles["Normal"], fontName="Inter-SemiBold", fontSize=12.5,
                      leading=16, textColor=TEXT, spaceBefore=4, spaceAfter=2)
-H2_SUB = ParagraphStyle("H2Sub", parent=styles["Normal"], fontSize=8.8, leading=12, textColor=TEXT_MUTED,
-                         spaceAfter=6)
-H3 = ParagraphStyle("H3", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9.3,
+H2_SUB = ParagraphStyle("H2Sub", parent=styles["Normal"], fontName="Inter", fontSize=8.8, leading=12,
+                         textColor=TEXT_MUTED, spaceAfter=6)
+H3 = ParagraphStyle("H3", parent=styles["Normal"], fontName="Inter-Medium", fontSize=9.3,
                      leading=12, textColor=TEXT)
-BODY = ParagraphStyle("Body", parent=styles["Normal"], fontSize=9, leading=14, textColor=TEXT_MUTED)
+BODY = ParagraphStyle("Body", parent=styles["Normal"], fontName="Inter", fontSize=9, leading=14, textColor=TEXT_MUTED)
 BODY_LIGHT = ParagraphStyle("BodyLight", parent=BODY, textColor=TEXT)
-MONO = ParagraphStyle("Mono", parent=styles["Normal"], fontName="Courier", fontSize=8.3, leading=12, textColor=TEXT)
-META_LABEL = ParagraphStyle("MetaLabel", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.8,
+MONO = ParagraphStyle("Mono", parent=styles["Normal"], fontName="DejaVuSansMono", fontSize=8.3, leading=12, textColor=TEXT)
+META_LABEL = ParagraphStyle("MetaLabel", parent=styles["Normal"], fontName="Inter-Medium", fontSize=7.8,
                              leading=11, textColor=TEXT_MUTED)
-META_VALUE = ParagraphStyle("MetaValue", parent=styles["Normal"], fontSize=8.3, leading=11, textColor=TEXT)
-STAT_LABEL = ParagraphStyle("StatLabel", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.3,
+META_VALUE = ParagraphStyle("MetaValue", parent=styles["Normal"], fontName="Inter", fontSize=8.3, leading=11, textColor=TEXT)
+STAT_LABEL = ParagraphStyle("StatLabel", parent=styles["Normal"], fontName="Inter-Medium", fontSize=7.3,
                              leading=10, textColor=TEXT_MUTED)
-STAT_VALUE = ParagraphStyle("StatValue", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=15,
+STAT_VALUE = ParagraphStyle("StatValue", parent=styles["Normal"], fontName="Inter-SemiBold", fontSize=15,
                              leading=19, textColor=TEXT)
-CHIP_NUM = ParagraphStyle("ChipNum", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5,
+CHIP_NUM = ParagraphStyle("ChipNum", parent=styles["Normal"], fontName="Inter-Medium", fontSize=8.5,
                            leading=11, textColor=TEXT, alignment=1)
-PILL_TEXT = ParagraphStyle("PillText", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.3,
+PILL_TEXT = ParagraphStyle("PillText", parent=styles["Normal"], fontName="Inter-Medium", fontSize=7.3,
                             leading=10, alignment=1)
-FOOTER_STYLE = ParagraphStyle("Footer", parent=styles["Normal"], fontSize=7.3, textColor=TEXT_MUTED)
-MUTED_ITALIC = ParagraphStyle("MutedItalic", parent=BODY, fontName="Helvetica-Oblique", fontSize=8.3,
+FOOTER_STYLE = ParagraphStyle("Footer", parent=styles["Normal"], fontName="Inter-Medium", fontSize=7.3, textColor=TEXT_MUTED)
+MUTED_ITALIC = ParagraphStyle("MutedItalic", parent=BODY, fontName="Inter-Italic", fontSize=8.3,
                                textColor=TEXT_FAINT)
 APPENDIX_H2 = ParagraphStyle("AppendixH2", parent=H2, fontSize=11, textColor=TEXT_MUTED)
 
-_EN_STYLES = {
+_ALL_STYLES = {
     "EYEBROW": EYEBROW, "TITLE": TITLE, "H2": H2, "H2_SUB": H2_SUB, "H3": H3,
     "BODY": BODY, "BODY_LIGHT": BODY_LIGHT, "MONO": MONO, "META_LABEL": META_LABEL,
     "META_VALUE": META_VALUE, "STAT_LABEL": STAT_LABEL, "STAT_VALUE": STAT_VALUE,
@@ -113,21 +124,11 @@ _EN_STYLES = {
 }
 
 
-def _clone_style_tr(style):
-    new_font = _TR_FONT_MAP.get(style.fontName, style.fontName)
-    return ParagraphStyle(style.name + "_tr", parent=style, fontName=new_font)
-
-
-_TR_STYLES = {name: _clone_style_tr(style) for name, style in _EN_STYLES.items()}
-
-
 def _styles(lang):
-    # Always use the DejaVu-based styles, in both languages: branding
-    # fields (company name, "prepared by") are supplied by the user and
-    # often contain Turkish characters even on an English-language report,
-    # and Helvetica/Courier cannot render those (they come out as boxes).
-    # DejaVu Sans covers both alphabets, so there's no reason to switch.
-    return _TR_STYLES
+    # The style set no longer varies by language - Inter/DejaVu Sans Mono
+    # cover both English and Turkish text, so lang is accepted for API
+    # symmetry with _t() but doesn't change which fonts are used.
+    return _ALL_STYLES
 
 
 def _mono_font(lang):
@@ -135,7 +136,7 @@ def _mono_font(lang):
 
 
 def _base_font(lang):
-    return "DejaVuSans"
+    return "Inter"
 
 
 # ---------------------------------------------------------------------------
@@ -326,8 +327,17 @@ def _t(lang, key, **kwargs):
     return raw.format(**kwargs) if kwargs else raw
 
 
+def _risk_key(level):
+    key = (level or "unknown").lower()
+    return _RISK_ALIASES.get(key, key if key in RISK_STYLE else "unknown")
+
+
+def _risk_style(level):
+    return RISK_STYLE[_risk_key(level)]
+
+
 def _risk_hex(level):
-    return RISK_HEX.get((level or "").lower(), "6b6d78")
+    return _risk_style(level)["dot"]
 
 
 def _risk_color(level):
@@ -359,27 +369,30 @@ def _mono_inline(text, color=TEXT, lang="en"):
 PILL_W = 2.75 * cm
 
 
-def _severity_pill(level, lang="en"):
-    hexval = _risk_hex(level)
-    label = (level or "unknown").upper()
-    style = ParagraphStyle("pill", parent=_styles(lang)["PILL_TEXT"], textColor=colors.HexColor("#" + hexval),
-                            wordWrap=None)
-    t = Table([[Paragraph(f"&#9679;&nbsp;{label}", style)]], colWidths=[PILL_W])
+def _severity_label(level, lang):
+    labels = SEVERITY_LABEL.get(lang) or SEVERITY_LABEL["en"]
+    return labels[_risk_key(level)]
+
+
+def _severity_pill(level, lang="en", big=False):
+    rs = _risk_style(level)
+    label = _severity_label(level, lang)
+    if big:
+        label = f"{label} Risk"
+    style = ParagraphStyle("pill", parent=_styles(lang)["PILL_TEXT"], textColor=colors.HexColor("#" + rs["text"]),
+                            fontSize=8.2 if big else 7.3, leading=11 if big else 10, wordWrap=None)
+    t = Table([[Paragraph(f"&#9679;&nbsp;{_hx(label)}", style)]], colWidths=[3.4 * cm if big else PILL_W])
     t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.Color(*_rgb(hexval), alpha=0.14)),
-        ("BOX", (0, 0), (-1, -1), 0.6, colors.Color(*_rgb(hexval), alpha=0.4)),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#" + rs["bg"])),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#" + rs["border"])),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 6 if big else 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6 if big else 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     return t
-
-
-def _rgb(hex6):
-    return (int(hex6[0:2], 16) / 255, int(hex6[2:4], 16) / 255, int(hex6[4:6], 16) / 255)
 
 
 def _panel(rows_of_elements, bg=PANEL, border=BORDER, pad=10):
@@ -400,7 +413,7 @@ def _numbered_item(number, title, desc_lines, extra=None, lang="en"):
     S = _styles(lang)
     chip = Table([[Paragraph(str(number), S["CHIP_NUM"])]], colWidths=[0.68 * cm], rowHeights=[0.68 * cm])
     chip.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#292a2f")),
+        ("BACKGROUND", (0, 0), (-1, -1), PAGE_BG),
         ("BOX", (0, 0), (-1, -1), 0.6, BORDER),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -432,7 +445,7 @@ def _finding_row(title, desc, level, is_last=False, lang="en"):
     left_w = CONTENT_W - PILL_W
     row = Table([[left_content, _severity_pill(level, lang)]], colWidths=[left_w, PILL_W])
     style_cmds = [
-        ("BACKGROUND", (0, 0), (-1, -1), PANEL),
+        ("BACKGROUND", (0, 0), (-1, -1), PAGE_BG),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("ALIGN", (1, 0), (1, 0), "RIGHT"),
         ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
@@ -522,7 +535,7 @@ def _document_header(record, result, overall_risk, branding, lang):
     mode = _get_mode(result)
     eyebrow_text = (branding.get("company_name") or "SECURITY INTELLIGENCE").upper()
     left = [
-        Paragraph(f"&#9632;&nbsp;{_hx(eyebrow_text)}", S["EYEBROW"]),
+        Paragraph(f'<font color="#{ACCENT.hexval()[2:]}">&#9632;</font>&nbsp;{_hx(eyebrow_text)}', S["EYEBROW"]),
         Spacer(1, 6),
         Paragraph(_t(lang, "exec_security_report"), S["TITLE"]),
         Spacer(1, 8),
@@ -540,7 +553,7 @@ def _document_header(record, result, overall_risk, branding, lang):
         ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
     ]))
-    header_row = Table([[left_cell, _severity_pill(overall_risk, lang)]], colWidths=[CONTENT_W - 3.6 * cm, 3.6 * cm])
+    header_row = Table([[left_cell, _severity_pill(overall_risk, lang, big=True)]], colWidths=[CONTENT_W - 3.6 * cm, 3.6 * cm])
     header_row.setStyle(TableStyle([
         ("VALIGN", (0, 0), (0, 0), "TOP"), ("VALIGN", (1, 0), (1, 0), "TOP"),
         ("ALIGN", (1, 0), (1, 0), "RIGHT"),
@@ -624,7 +637,7 @@ def _key_findings_section(result, analysis, all_findings, lang):
 
     if not bulgular and not all_findings:
         elements.append(_panel([Paragraph(_t(lang, "no_vuln_findings"), S["BODY"])],
-                                bg=ACCENT_BG, border=colors.HexColor("#2f6b47")))
+                                bg=POSITIVE_BG, border=POSITIVE_BORDER))
         return elements
 
     used_ids = set()
@@ -718,11 +731,11 @@ def _diff_section(result, lang):
 
     overall_changed = bool(new_ports or closed_ports or any_nuclei_change or new_sub or gone_sub)
     if overall_changed:
-        elements.append(_panel(pieces, bg=colors.HexColor("#2a2210"), border=colors.HexColor("#5a4a1a")))
+        elements.append(_panel(pieces, bg=WARNING_BG, border=WARNING_BORDER))
     else:
         elements.append(_panel(
             [Paragraph(_t(lang, "no_changes_detected"), S["BODY"])],
-            bg=ACCENT_BG, border=colors.HexColor("#2f6b47")))
+            bg=POSITIVE_BG, border=POSITIVE_BORDER))
     return elements
 
 
@@ -842,7 +855,7 @@ def _appendix(result, lang):
 
 def _on_page(canvas_obj, doc, branding, lang):
     canvas_obj.saveState()
-    canvas_obj.setFillColor(BG)
+    canvas_obj.setFillColor(PAGE_BG)
     canvas_obj.rect(0, 0, PAGE_W, PAGE_H, stroke=0, fill=1)
 
     canvas_obj.setStrokeColor(BORDER)
